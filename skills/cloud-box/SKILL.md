@@ -45,7 +45,7 @@ SNAPSHOT_ID=$(cb "$API/v1/cloudbox-snapshots?source=catalog&status=ready" \
 ```bash
 SNAPSHOT_ID=$(cb -G "$API/v1/cloudbox-snapshots" --data-urlencode status=ready --data-urlencode source=box \
   --data-urlencode "metadata=$(jq -cn --arg c "$COMMIT_SHA" '{commit: $c}')" --data-urlencode limit=1 \
-  | jq -er '.snapshots[0].id') || echo "no ready Snapshot for commit $COMMIT_SHA"
+  | jq -er '.snapshots[0].id // empty') || echo "no ready Snapshot for commit $COMMIT_SHA"
 ```
 
 If nothing matches, tell the user. Do not fall back to another Snapshot unless they say so.
