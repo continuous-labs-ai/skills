@@ -25,12 +25,12 @@ Base URL: `https://api.continuouslabs.ai`. Every request sends `Authorization: B
 | `snapshot_id` | yes | A `ready` Snapshot. |
 | `size` | no | `small`, `medium`, or `large` (default). |
 | `name` | no | Up to 128 characters. Generated when left out. Need not be unique. |
-| `metadata` | no | Any JSON, up to 16 KiB. |
+| `metadata` | no | Customer JSON metadata, up to 16 KiB and 64 nesting levels. |
 | `iam_enforcement` | no | `enforce` refuses calls the caller's IAM policies do not allow; `audit` lets them through and records them. Defaults to the Snapshot's setting, else `enforce`. |
 
 ## Save a Snapshot: body
 
-`name` (optional, up to 128 characters) and `metadata` (optional JSON, up to 16 KiB).
+`name` (optional, up to 128 characters) and `metadata` (optional customer JSON metadata, up to 16 KiB and 64 nesting levels).
 
 ## Cloud Box fields
 

@@ -1,6 +1,6 @@
 ---
 name: cloud-box
-description: Create, use, and delete Continuous Cloud Boxes (disposable AWS-compatible cloud environments) and their Snapshots through the Continuous REST API. Use when a task needs an AWS environment to deploy or test against, when the user mentions Cloud Box, Cloud Box Snapshots, or Continuous, or when starting an environment from a saved Snapshot.
+description: Create, use, and delete Continuous Cloud Boxes (emulated AWS cloud platforms) and their Snapshots through the Continuous REST API. Use when a task needs an AWS environment to deploy or test against, when the user mentions Cloud Box, Cloud Box Snapshots, or Continuous, or when starting an environment from a saved Snapshot.
 compatibility: Requires curl, jq, network access to the Continuous API, and a Continuous API key in CONTINUOUS_API_KEY.
 metadata:
   author: continuous-labs-ai
@@ -9,7 +9,7 @@ metadata:
 
 # Cloud Box
 
-A Cloud Box is an isolated, AWS-compatible cloud environment. Any AWS SDK, the AWS CLI, Terraform, and other AWS tools work against it with its own credential. A Snapshot is a saved Cloud Box. A new Cloud Box starts from a Snapshot in seconds, with everything the Snapshot captured.
+A Cloud Box is an emulated cloud platform. An `aws` Cloud Box answers the AWS APIs, so AWS SDKs, the AWS CLI, Terraform, and other AWS tools work against it with its own credential. A Snapshot captures a Cloud Box's state. New Cloud Boxes start from a Snapshot, usually within seconds, and restore what it captured.
 
 ## Setup
 
@@ -81,7 +81,8 @@ eval "$(cb "$API/v1/cloudbox/$BOX_ID" | jq -r '.connection.env | to_entries[] | 
 aws sts get-caller-identity
 ```
 
-- The values include a secret. Export them; do not echo them.
+- The values include a secret. Export them; never print `connection`, `credential`, or the environment, even while debugging. To inspect a Cloud Box, select only non-secret fields, for example `jq '{id, status, endpoint, error}'`.
+- Tools read `AWS_ENDPOINT_URL` only in recent versions (AWS CLI v2.13+, current SDKs, Terraform AWS provider 5.x+). If a call reaches real AWS instead, for example `InvalidClientTokenId` or a `*.amazonaws.com` host in the error, pass the endpoint explicitly: `aws --endpoint-url "$AWS_ENDPOINT_URL" sqs list-queues`.
 - S3 clients must use path-style addressing (`connection.s3_force_path_style` is always true).
 - `connection.account_id` and `connection.region` give the account and default region.
 - To call AWS's own hostnames (for example an API Gateway `execute-api` URL), use `connection.proxy`. See [references/api.md](references/api.md).
