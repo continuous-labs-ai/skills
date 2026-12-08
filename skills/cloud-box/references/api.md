@@ -4,17 +4,17 @@ Base URL: `https://api.continuouslabs.ai`. Every request sends `Authorization: B
 
 ## Calls
 
-| Call | Does |
-| --- | --- |
-| `GET /v1/cloudbox-snapshots` | List Snapshots, newest first. Query: `status`, `source` (`catalog` or `box`), `source_box_id`, `type`, `limit` (1-200, default 50), `cursor`. Returns `{"snapshots": [...], "next_cursor": ...}`. |
-| `GET /v1/cloudbox-snapshots/{id}` | Read one Snapshot. |
-| `PATCH /v1/cloudbox-snapshots/{id}` | Change `name` or replace `metadata` (null clears it). |
-| `DELETE /v1/cloudbox-snapshots/{id}` | Delete a saved Snapshot. 204. |
-| `POST /v1/cloudbox` | Create a Cloud Box from a ready Snapshot. 202 with `{"cloudbox": {...}, "credential": {...}}`. |
-| `GET /v1/cloudbox` | List Cloud Boxes, newest first. Query: `status`, `snapshot_id`, `type`, `metadata` (a JSON object to match), `limit`, `cursor`. Returns `{"cloudboxes": [...], "next_cursor": ...}`. |
-| `GET /v1/cloudbox/{id}` | Read one Cloud Box with its `connection`. |
-| `POST /v1/cloudbox/{id}/snapshot` | Save a running Cloud Box as a Snapshot. 202 with the Snapshot, status `creating`. |
-| `DELETE /v1/cloudbox/{id}` | Delete a Cloud Box in any status. 204. |
+| Call | Operation | What it does |
+| --- | --- | --- |
+| `GET /v1/cloudbox-snapshots` | List Cloud Box Snapshots | Returns the Snapshots a Cloud Box can start from, the catalog's and the workspace's, newest first. Query: `status`, `source` (`catalog` or `box`), `source_box_id`, `type`, `limit` (1-200, default 50), `cursor`. Returns `{"snapshots": [...], "next_cursor": ...}`. |
+| `GET /v1/cloudbox-snapshots/{id}` | Get Cloud Box Snapshot | Returns a Snapshot. |
+| `PATCH /v1/cloudbox-snapshots/{id}` | Update Cloud Box Snapshot | Renames a saved Snapshot, or replaces its metadata (null clears it). Omitted fields keep their current values. |
+| `DELETE /v1/cloudbox-snapshots/{id}` | Delete Cloud Box Snapshot | Deletes a saved Snapshot. 204. While a Cloud Box started from it exists, in any status, the response is 409 `cloudbox_snapshot_in_use`. |
+| `POST /v1/cloudbox` | Create Cloud Box | Creates a Cloud Box from a ready Snapshot and returns it with its credential, which lasts until the Cloud Box is deleted. 202 with `{"cloudbox": {...}, "credential": {...}}`, status `starting`. |
+| `GET /v1/cloudbox` | List Cloud Boxes | Returns the workspace's Cloud Boxes, newest first. Query: `status`, `snapshot_id`, `type`, `metadata` (a JSON object to match), `limit`, `cursor`. Returns `{"cloudboxes": [...], "next_cursor": ...}`. |
+| `GET /v1/cloudbox/{id}` | Get Cloud Box | Returns a Cloud Box with its connection: how to reach it with its credential, including environment variables ready to export. |
+| `POST /v1/cloudbox/{id}/snapshot` | Save Cloud Box as Snapshot | Saves a running Cloud Box as a Snapshot and returns it while `creating`, usually for a few seconds. The Snapshot outlives the Cloud Box. |
+| `DELETE /v1/cloudbox/{id}` | Delete Cloud Box | Deletes a Cloud Box in any status, with its credential. 204. Its Snapshots outlive it. |
 
 `POST` calls take an optional `Idempotency-Key` header (up to 256 characters). A retry with the same key and body returns the first result. The same key with a different body returns 409 `idempotency_conflict`.
 
