@@ -1,0 +1,7 @@
+{
+  "name": "continuous-labs",
+  "owner": { "name": "Continuous Labs" },
+  "plugins": [
+    { "name": "continuous", "source": "./", "description": "Skills for using Continuous products, starting with Cloud Box." }
+  ]
+}
