@@ -1,7 +1,7 @@
 ---
 name: cloud-box
 description: Create, use, and delete Continuous Cloud Boxes (emulated AWS cloud platforms) and their Snapshots through the Continuous REST API. Use when a task needs an AWS environment to deploy or test against, when the user mentions Cloud Box, Cloud Box Snapshots, or Continuous, or when starting an environment from a saved Snapshot.
-compatibility: Requires curl, jq, network access to the Continuous API, and a Continuous API key in CONTINUOUS_API_KEY.
+compatibility: Requires curl 7.76+, jq, network access to the Continuous API, and a Continuous API key in CONTINUOUS_API_KEY.
 metadata:
   author: continuous-labs-ai
   version: "0.1.0"
@@ -9,111 +9,116 @@ metadata:
 
 # Cloud Box
 
-A Cloud Box is an emulated cloud platform. An `aws` Cloud Box answers the AWS APIs, so AWS SDKs, the AWS CLI, Terraform, and other AWS tools work against it with its own credential. A Snapshot captures a Cloud Box's state. New Cloud Boxes start from a Snapshot, usually within seconds, and restore what it captured.
+A Cloud Box is an emulated cloud platform. An `aws` Cloud Box emulates an AWS account: AWS SDKs, the AWS CLI, Terraform, and other AWS tools work against it with the Cloud Box's own credential. A Snapshot captures a Cloud Box's state. New Cloud Boxes start from a Snapshot, usually within seconds, and restore what it captured.
 
 ## Setup
 
 ```bash
 API="${CONTINUOUS_API_URL:-https://api.continuouslabs.ai}"
-cb() { curl -sS -H "Authorization: Bearer $CONTINUOUS_API_KEY" -H 'Content-Type: application/json' "$@"; }
+cb() { curl -sS --fail-with-body -H "Authorization: Bearer $CONTINUOUS_API_KEY" -H 'Content-Type: application/json' "$@"; }
+RUN_ID="run-$(date +%s)-$RANDOM"   # tags everything this task creates
 ```
 
-- The API key carries its workspace. Never print it, log it, or write it to a file.
-- If `CONTINUOUS_API_KEY` is not set, stop and ask the user for it. Do not guess.
-- Errors are JSON: `{"code": "...", "detail": "..."}`. Branch on `code`, show `detail` to the user.
+- The API key carries its workspace. Never print it, log it, or write it to a file. If `CONTINUOUS_API_KEY` is not set, stop and ask the user to set it in the environment. Do not ask them to paste it.
+- `cb` exits non-zero on an HTTP error and prints the error body: `{"code": "...", "detail": "..."}`. Check every call, branch on `code`, and show `detail` to the user.
+- Build request bodies with `jq -n --arg`, never by pasting values into JSON strings.
+- Shell variables may not survive between your tool calls. Write down the IDs you create (Cloud Boxes and Snapshots) in your notes as you go, so you can always clean them up.
 
-## Find a Snapshot
+## Pick a Snapshot
 
-List the Snapshots a Cloud Box can start from, newest first:
+- **Starting fresh:** the catalog Snapshot named `aws` is an empty AWS account. The catalog is published by Continuous, so its names are fixed:
 
 ```bash
-cb "$API/v1/cloudbox-snapshots?status=ready" | jq '.snapshots[] | {id, name, source, metadata, created_at}'
+SNAPSHOT_ID=$(cb "$API/v1/cloudbox-snapshots?source=catalog&status=ready" \
+  | jq -er 'first(.snapshots[] | select(.name == "aws")) | .id')
 ```
 
-- `source=catalog` gives the Snapshots Continuous publishes. The catalog Snapshot named `aws` is an empty AWS account.
-- `source=box` gives the Snapshots saved in this workspace. `source_box_id=<box_id>` narrows to those saved from one Cloud Box.
-- Pick Snapshots by `metadata`, not by name or "newest": names need not be unique. The list has no metadata filter, so filter with jq and follow `next_cursor` (pass it back as `cursor=`) until it is null:
+- **Starting from saved state:** pick a workspace Snapshot by its `metadata`, such as the commit it was built from. Never pick by name or by "newest": names need not be unique, and other people save Snapshots in the same workspace. The list has no metadata filter, so filter with jq and follow `next_cursor`:
 
 ```bash
-find_snapshot() {  # usage: find_snapshot '<jq condition on .metadata>'
+find_snapshot() {  # usage: find_snapshot KEY VALUE; prints the newest ready match
   local cursor="" page id
   while :; do
     page=$(cb -G "$API/v1/cloudbox-snapshots" --data-urlencode status=ready --data-urlencode source=box \
-      ${cursor:+--data-urlencode "cursor=$cursor"})
-    id=$(jq -r "first(.snapshots[] | select(.metadata != null and ($1)) | .id) // empty" <<<"$page")
-    [ -n "$id" ] && { echo "$id"; return; }
+      ${cursor:+--data-urlencode "cursor=$cursor"}) || return 2
+    id=$(jq -r --arg k "$1" --arg v "$2" 'first(.snapshots[] | select(.metadata[$k]? == $v) | .id) // empty' <<<"$page")
+    [ -n "$id" ] && { echo "$id"; return 0; }
     cursor=$(jq -r '.next_cursor // empty' <<<"$page"); [ -n "$cursor" ] || return 1
   done
 }
-SNAPSHOT_ID=$(find_snapshot '.metadata.commit == "'"$COMMIT_SHA"'"')
+SNAPSHOT_ID=$(find_snapshot commit "$COMMIT_SHA") || { echo "no ready Snapshot for commit $COMMIT_SHA"; }
 ```
+
+If nothing matches, tell the user. Do not fall back to another Snapshot unless they say so.
 
 ## Create a Cloud Box
 
 ```bash
-CREATE_KEY="create-$(date +%s)-$RANDOM"   # keep it: reuse it if you retry this create
-BOX=$(cb -X POST "$API/v1/cloudbox" -H "Idempotency-Key: $CREATE_KEY" \
-  -d "{\"snapshot_id\": \"$SNAPSHOT_ID\", \"name\": \"my-task\", \"size\": \"small\", \"metadata\": {\"purpose\": \"my-task\"}}")
-BOX_ID=$(jq -r .cloudbox.id <<<"$BOX")
+CREATE_KEY="$RUN_ID-create"   # reuse this exact key if you retry this create
+BOX_ID=$(cb -X POST "$API/v1/cloudbox" -H "Idempotency-Key: $CREATE_KEY" \
+  -d "$(jq -n --arg s "$SNAPSHOT_ID" --arg r "$RUN_ID" '{snapshot_id: $s, name: $r, size: "small", metadata: {run: $r}}')" \
+  | jq -er .cloudbox.id)
+for i in $(seq 90); do
+  STATUS=$(cb "$API/v1/cloudbox/$BOX_ID" | jq -r .status)
+  [ "$STATUS" = running ] || [ "$STATUS" = stopped ] && break
+  sleep 2
+done
+[ "$STATUS" = running ] || cb "$API/v1/cloudbox/$BOX_ID" | jq '{status, error}'
 ```
 
-- `snapshot_id` is required. `size` is `small`, `medium`, or `large` (default `large`). `name` and `metadata` are optional.
-- Send an `Idempotency-Key` and reuse it if you retry the same create. A retry then returns the same Cloud Box instead of a second one.
-- The response is `{"cloudbox": {...}, "credential": {...}}` with status `starting`. Poll until `running`, usually a few seconds:
+- `snapshot_id` is required. `size` is `small`, `medium`, or `large` (default `large`); start with `small` unless the work needs more. `name` and `metadata` are optional.
+- A retry with the same `Idempotency-Key` returns the same Cloud Box instead of a second one.
+- The create response also holds the credential. Read only the ID from it, as above.
+- A Cloud Box usually runs within seconds. If it is not `running` after about 3 minutes, or it is `stopped`, report `error.code` (for example `box_quota_exceeded`) and delete it.
+
+## Use the Cloud Box
+
+`GET /v1/cloudbox/{id}` returns `connection.env`: the environment variables that point AWS tools at this Cloud Box. Clear any AWS settings already in the shell, export these, and confirm you are in the Cloud Box's account before you change anything:
 
 ```bash
-for i in $(seq 60); do
-  STATUS=$(cb "$API/v1/cloudbox/$BOX_ID" | jq -r .status)
-  [ "$STATUS" = running ] && break
-  [ "$STATUS" = stopped ] && { cb "$API/v1/cloudbox/$BOX_ID" | jq .error; break; }
+unset AWS_PROFILE AWS_SESSION_TOKEN AWS_SECURITY_TOKEN AWS_DEFAULT_PROFILE
+CONN=$(cb "$API/v1/cloudbox/$BOX_ID" | jq -c .connection)
+eval "$(jq -r '.env | to_entries[] | select(.key | test("^AWS_[A-Z0-9_]+$")) | "export \(.key)=\(.value | @sh)"' <<<"$CONN")"
+[ "$(aws sts get-caller-identity --query Account --output text)" = "$(jq -r .account_id <<<"$CONN")" ] \
+  && echo "using Cloud Box account" || echo "NOT the Cloud Box account: stop"
+unset CONN
+```
+
+- The values include a secret. Never print `connection`, `credential`, or the environment, even while debugging. To inspect a Cloud Box, select non-secret fields only: `jq '{id, status, endpoint, error}'`.
+- Tools read `AWS_ENDPOINT_URL` only in recent versions (AWS CLI v2.13+, current SDKs, Terraform AWS provider 5.x+). With an older tool, pass the endpoint explicitly: `aws --endpoint-url "$AWS_ENDPOINT_URL" sqs list-queues`. For Terraform, make sure the provider block sets no `profile` or `assume_role`.
+- S3 clients must use path-style addressing.
+- The Cloud Box starts with `iam_enforcement` `enforce`: it refuses calls its caller's IAM policies do not allow, as AWS does.
+- To call AWS's own hostnames (for example an API Gateway `execute-api` URL), use `connection.proxy` for that one command only. See [references/api.md](references/api.md).
+
+## Save a Snapshot
+
+Save a running Cloud Box so later Cloud Boxes can start from its state. Tag the Snapshot with metadata you will look it up by later, such as the commit it was built from:
+
+```bash
+SAVED_SNAPSHOT_ID=$(cb -X POST "$API/v1/cloudbox/$BOX_ID/snapshot" -H "Idempotency-Key: $RUN_ID-save" \
+  -d "$(jq -n --arg c "$COMMIT_SHA" '{name: "build-\($c)", metadata: {commit: $c}}')" | jq -er .id)
+for i in $(seq 90); do
+  SNAP_STATUS=$(cb "$API/v1/cloudbox-snapshots/$SAVED_SNAPSHOT_ID" | jq -r .status)
+  [ "$SNAP_STATUS" != creating ] && break
   sleep 2
 done
 ```
 
-If it stops instead, `error.code` says why (for example `box_quota_exceeded`).
+It is `ready` within seconds, or `failed` with `error`. The Snapshot outlives the Cloud Box and is visible to everyone in the workspace, so do not save a Cloud Box that holds secrets you put there. To change its name or metadata, `PATCH /v1/cloudbox-snapshots/{id}`.
 
-## Use the Cloud Box
+## Clean up
 
-`GET /v1/cloudbox/{id}` returns `connection.env`: the environment variables that point AWS tools at this Cloud Box (`AWS_ENDPOINT_URL`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_REGION`, and others). Export them in the shell that runs the AWS tools:
-
-```bash
-eval "$(cb "$API/v1/cloudbox/$BOX_ID" | jq -r '.connection.env | to_entries[] | "export \(.key)=\(.value | @sh)"')"
-aws sts get-caller-identity
-```
-
-- The values include a secret. Export them; never print `connection`, `credential`, or the environment, even while debugging. To inspect a Cloud Box, select only non-secret fields, for example `jq '{id, status, endpoint, error}'`.
-- Tools read `AWS_ENDPOINT_URL` only in recent versions (AWS CLI v2.13+, current SDKs, Terraform AWS provider 5.x+). If a call reaches real AWS instead, for example `InvalidClientTokenId` or a `*.amazonaws.com` host in the error, pass the endpoint explicitly: `aws --endpoint-url "$AWS_ENDPOINT_URL" sqs list-queues`.
-- S3 clients must use path-style addressing (`connection.s3_force_path_style` is always true).
-- `connection.account_id` and `connection.region` give the account and default region.
-- To call AWS's own hostnames (for example an API Gateway `execute-api` URL), use `connection.proxy`. See [references/api.md](references/api.md).
-
-## Save a Snapshot
-
-Save a running Cloud Box so later Cloud Boxes can start from this state. Tag it with metadata you can find it by later, such as the commit it was built from:
+Delete every Cloud Box you create when the task is done, including after a failure. A Cloud Box keeps running, and its credential stays valid, until it is deleted:
 
 ```bash
-SAVE_KEY="save-$(date +%s)-$RANDOM"
-SNAP=$(cb -X POST "$API/v1/cloudbox/$BOX_ID/snapshot" -H "Idempotency-Key: $SAVE_KEY" \
-  -d "{\"name\": \"build-$COMMIT_SHA\", \"metadata\": {\"commit\": \"$COMMIT_SHA\"}}")
-SNAPSHOT_ID=$(jq -r .id <<<"$SNAP")
+cb -X DELETE "$API/v1/cloudbox/$BOX_ID"   # works in any status
 ```
 
-It returns status `creating`. Poll `GET /v1/cloudbox-snapshots/{id}` until `ready` (usually seconds), or `failed` with `error`. The Snapshot outlives the Cloud Box it was saved from. To change its name or metadata later, `PATCH /v1/cloudbox-snapshots/{id}`.
-
-## Delete
-
-Delete every Cloud Box you create when the task is done, including after a failure:
-
-```bash
-cb -X DELETE "$API/v1/cloudbox/$BOX_ID"            # 204; works in any status
-cb -X DELETE "$API/v1/cloudbox-snapshots/$SNAPSHOT_ID"  # 204
-```
-
-- Deleting a Cloud Box keeps its Snapshots.
-- Deleting a Snapshot returns 409 `cloudbox_snapshot_in_use` while any Cloud Box started from it exists. Delete those Cloud Boxes first, but only ones you created.
-- Catalog Snapshots cannot be deleted (403).
-- Never delete Cloud Boxes or Snapshots you did not create unless the user asks. Find yours with `GET /v1/cloudbox?metadata={"purpose":"my-task"}` (URL-encode the JSON).
+- Delete Cloud Boxes and Snapshots by the IDs you created. If you lost an ID, find your Cloud Boxes by your run tag: `cb -G "$API/v1/cloudbox" --data-urlencode "metadata={\"run\":\"$RUN_ID\"}"`.
+- Deleting a Cloud Box keeps its Snapshots. Delete a Snapshot only when it is one you saved and the user does not want to keep it: `cb -X DELETE "$API/v1/cloudbox-snapshots/$SAVED_SNAPSHOT_ID"`.
+- Deleting a Snapshot returns 409 `cloudbox_snapshot_in_use` while any Cloud Box started from it exists. Catalog Snapshots cannot be deleted (403).
+- Never delete Cloud Boxes or Snapshots you did not create unless the user asks.
 
 ## More
 
-[references/api.md](references/api.md) lists every call this skill uses, the fields, statuses, and error codes.
+[references/api.md](references/api.md) lists every call this skill uses, with fields, statuses, and error codes.

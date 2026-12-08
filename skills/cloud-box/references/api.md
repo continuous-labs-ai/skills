@@ -35,7 +35,7 @@ Base URL: `https://api.continuouslabs.ai`. Every request sends `Authorization: B
 ## Cloud Box fields
 
 - `id`: `box_...`. `snapshot_id`: the Snapshot it started from.
-- `status`: `starting`, then `running`. `stopping` and `stopped` follow a stop. After a quiet period, the first request to a running Cloud Box can take longer.
+- `status`: `starting`, then `running`. `stopping` and `stopped` mean the Cloud Box is not serving requests; when it stopped without being asked to, `error` says why. After a quiet period, the first request to a running Cloud Box can take longer.
 - `error`: why it stopped without being asked to (`cloudbox_start_failed`, `cloudbox_runtime_lost`, `cloudbox_unrestorable`, `box_capacity`, `box_quota_exceeded`), else null.
 - `endpoint`: base URL of the Cloud Box.
 - `console_url`: opens a web console for the Cloud Box in a browser.
@@ -57,7 +57,7 @@ Base URL: `https://api.continuouslabs.ai`. Every request sends `Authorization: B
 
 | Status | Code | Meaning |
 | --- | --- | --- |
-| 401 | | The API key is missing or invalid. |
+| 401 | `auth_invalid` | The API key is missing or invalid. |
 | 403 | `auth_forbidden` | Not allowed, for example deleting a catalog Snapshot. |
 | 404 | `cloudbox_not_found`, `cloudbox_snapshot_not_found` | No such ID in this workspace. |
 | 409 | `cloudbox_snapshot_in_use` | Cloud Boxes started from this Snapshot still exist. Delete them first. |
