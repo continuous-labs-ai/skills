@@ -114,8 +114,10 @@ It is `ready` within seconds, or `failed` with `error`. The Snapshot outlives th
 Delete every Cloud Box you create when the task is done, including after a failure. Delete it last, after your checks have passed, so you do not need to start another one to retry a step. A Cloud Box keeps running, and its credential stays valid, until it is deleted:
 
 ```bash
-cb -X DELETE "$API/v1/cloudbox/$BOX_ID"   # works in any status
+cb -X DELETE "$API/v1/cloudbox/$BOX_ID" && echo deleted   # works in any status
 ```
+
+- A delete that succeeds returns 204 with no body, and `cb` exits 0. That is the confirmation: you do not need to read the Cloud Box or Snapshot again.
 
 - Delete Cloud Boxes and Snapshots by the IDs you created. If you lost an ID, find your Cloud Boxes by your run tag: `cb -G "$API/v1/cloudbox" --data-urlencode "metadata={\"run\":\"$RUN_ID\"}"`.
 - Deleting a Cloud Box keeps its Snapshots. Delete a Snapshot only when it is one you saved and the user does not want to keep it: `cb -X DELETE "$API/v1/cloudbox-snapshots/$SAVED_SNAPSHOT_ID"`.
