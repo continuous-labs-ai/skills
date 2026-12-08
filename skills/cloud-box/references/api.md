@@ -6,7 +6,7 @@ Base URL: `https://api.continuouslabs.ai`. Every request sends `Authorization: B
 
 | Call | Operation | What it does |
 | --- | --- | --- |
-| `GET /v1/cloudbox-snapshots` | List Cloud Box Snapshots | Returns the Snapshots a Cloud Box can start from, the catalog's and the workspace's, newest first. Query: `status`, `source` (`catalog` or `box`), `source_box_id`, `type`, `limit` (1-200, default 50), `cursor`. Returns `{"snapshots": [...], "next_cursor": ...}`. |
+| `GET /v1/cloudbox-snapshots` | List Cloud Box Snapshots | Returns the Snapshots a Cloud Box can start from, the catalog's and the workspace's, newest first. Query: `status`, `source` (`catalog` or `box`), `source_box_id`, `type`, `metadata` (only Snapshots whose metadata contains this JSON object: each key matches when its value is equal, and a nested object matches when it contains the given keys), `limit` (1-200, default 50), `cursor`. Returns `{"snapshots": [...], "next_cursor": ...}`. |
 | `GET /v1/cloudbox-snapshots/{id}` | Get Cloud Box Snapshot | Returns a Snapshot. |
 | `PATCH /v1/cloudbox-snapshots/{id}` | Update Cloud Box Snapshot | Renames a saved Snapshot, or replaces its metadata (null clears it). Omitted fields keep their current values. |
 | `DELETE /v1/cloudbox-snapshots/{id}` | Delete Cloud Box Snapshot | Deletes a saved Snapshot. 204. While a Cloud Box started from it exists, in any status, the response is 409 `cloudbox_snapshot_in_use`. |
