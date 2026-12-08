@@ -16,13 +16,20 @@ A Cloud Box is an emulated cloud platform. An `aws` Cloud Box emulates an AWS ac
 ```bash
 API="${CONTINUOUS_API_URL:-https://api.continuouslabs.ai}"
 cb() { curl -sS --fail-with-body -H "Authorization: Bearer $CONTINUOUS_API_KEY" -H 'Content-Type: application/json' "$@"; }
-RUN_ID="run-$(date +%s)-$RANDOM"   # tags everything this task creates
+RUN_ID="run-$(date +%s)-$RANDOM"   # tags everything this task creates; keep it for the whole task
+use_box() {  # usage: use_box BOX_ID; points AWS tools in this shell at the Cloud Box
+  local conn; conn=$(cb "$API/v1/cloudbox/$1" | jq -c .connection) || return 1
+  unset AWS_PROFILE AWS_SESSION_TOKEN AWS_SECURITY_TOKEN AWS_DEFAULT_PROFILE
+  eval "$(jq -r '.env | to_entries[] | select(.key | test("^AWS_[A-Z0-9_]+$")) | "export \(.key)=\(.value | @sh)"' <<<"$conn")"
+  [ "$(aws --endpoint-url "$AWS_ENDPOINT_URL" sts get-caller-identity --query Account --output text)" = "$(jq -r .account_id <<<"$conn")" ] \
+    || { echo "NOT the Cloud Box account: stop" >&2; return 1; }
+}
 ```
 
 - The API key resolves to one workspace, so no workspace header is needed. Never print it, log it, or write it to a file. If `CONTINUOUS_API_KEY` is not set, stop and ask the user to create a key in [the Continuous app](https://app.continuouslabs.ai) under **Settings**, then **API keys**, and set it in the environment. Do not ask them to paste it. See [Authentication](https://docs.continuouslabs.ai/api-reference/authentication).
 - `cb` exits non-zero on an HTTP error and prints the `application/problem+json` body: `{"code": "...", "detail": "..."}`. Check every call. Use the stable `code` in your logic, and show `detail` to the user. See [Errors](https://docs.continuouslabs.ai/api-reference/errors).
 - Build request bodies with `jq -n --arg`, never by pasting values into JSON strings.
-- Shell variables may not survive between your tool calls. Write down the IDs you create (Cloud Boxes and Snapshots) in your notes as you go, so you can always clean them up.
+- Shell state may not survive between your tool calls. Start each command with this block (set `RUN_ID` back to its first value), and write down the IDs you create (Cloud Boxes and Snapshots) as you go, so you can always clean them up.
 
 ## Pick a Snapshot
 
@@ -74,15 +81,10 @@ done
 
 ## Use the Cloud Box
 
-`GET /v1/cloudbox/{id}` returns `connection.env`: the environment variables that point AWS tools at this Cloud Box. Clear any AWS settings already in the shell, export these, and confirm you are in the Cloud Box's account before you change anything:
+`GET /v1/cloudbox/{id}` returns `connection.env`: the environment variables that point AWS tools at this Cloud Box. `use_box` (from Setup) clears AWS settings already in the shell, exports these, and confirms you are in the Cloud Box's account. Run it before any AWS command, in the same shell:
 
 ```bash
-unset AWS_PROFILE AWS_SESSION_TOKEN AWS_SECURITY_TOKEN AWS_DEFAULT_PROFILE
-CONN=$(cb "$API/v1/cloudbox/$BOX_ID" | jq -c .connection)
-eval "$(jq -r '.env | to_entries[] | select(.key | test("^AWS_[A-Z0-9_]+$")) | "export \(.key)=\(.value | @sh)"' <<<"$CONN")"
-[ "$(aws sts get-caller-identity --query Account --output text)" = "$(jq -r .account_id <<<"$CONN")" ] \
-  && echo "using Cloud Box account" || echo "NOT the Cloud Box account: stop"
-unset CONN
+use_box "$BOX_ID" && aws --endpoint-url "$AWS_ENDPOINT_URL" s3 ls
 ```
 
 - The values include a secret. Never print `connection`, `credential`, or the environment, even while debugging. To inspect a Cloud Box, select non-secret fields only: `jq '{id, status, endpoint, error}'`.
