@@ -70,7 +70,7 @@ done
 - A retry with the same `Idempotency-Key` returns the same Cloud Box instead of a second one.
 - The create response also holds the credential. Read only the ID from it, as above.
 - A Cloud Box usually runs within seconds. If it is not `running` after about 3 minutes, or it is `stopped`, report `error.code` and delete it.
-- Running Cloud Boxes count against the workspace's quota. When it is full, create answers 429 `box_quota_exceeded`, whose `detail` names the limit and current usage: tell the user, and do not delete Cloud Boxes you did not create to make room. See [Quotas and limits](https://docs.continuouslabs.ai/api-reference/quotas).
+- Running Cloud Boxes count against the workspace's quota, which other people share. Create only the Cloud Boxes the task needs, and never create them just to probe a limit. When the quota is full, create answers 429 `box_quota_exceeded`, whose `detail` names the limit and current usage: tell the user, and do not delete Cloud Boxes you did not create to make room. See [Quotas and limits](https://docs.continuouslabs.ai/api-reference/quotas).
 
 ## Use the Cloud Box
 
