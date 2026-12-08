@@ -86,7 +86,7 @@ unset CONN
 ```
 
 - The values include a secret. Never print `connection`, `credential`, or the environment, even while debugging. To inspect a Cloud Box, select non-secret fields only: `jq '{id, status, endpoint, error}'`.
-- Tools read `AWS_ENDPOINT_URL` only in recent versions (AWS CLI v2.13+, current SDKs, Terraform AWS provider 5.x+). With an older tool, pass the endpoint explicitly: `aws --endpoint-url "$AWS_ENDPOINT_URL" sqs list-queues`. For Terraform, make sure the provider block sets no `profile` or `assume_role`.
+- Older tools ignore `AWS_ENDPOINT_URL` for some services and send those calls to real AWS (seen as `InvalidClientTokenId`). The STS check above does not catch that. So pass the endpoint explicitly unless you know the tool reads the variable (AWS CLI v2.13+, current SDKs, Terraform AWS provider 5.x+): `aws --endpoint-url "$AWS_ENDPOINT_URL" ...`, or `endpoint_url=os.environ["AWS_ENDPOINT_URL"]` in boto3. For Terraform, make sure the provider block sets no `profile` or `assume_role`.
 - S3 clients must use path-style addressing.
 - The Cloud Box starts with `iam_enforcement` `enforce`: it refuses calls its caller's IAM policies do not allow, as AWS does.
 - To call AWS's own hostnames (for example an API Gateway `execute-api` URL), use `connection.proxy` for that one command only. See [references/api.md](references/api.md).
@@ -109,7 +109,7 @@ It is `ready` within seconds, or `failed` with `error`. The Snapshot outlives th
 
 ## Clean up
 
-Delete every Cloud Box you create when the task is done, including after a failure. A Cloud Box keeps running, and its credential stays valid, until it is deleted:
+Delete every Cloud Box you create when the task is done, including after a failure. Delete it last, after your checks have passed, so you do not need to start another one to retry a step. A Cloud Box keeps running, and its credential stays valid, until it is deleted:
 
 ```bash
 cb -X DELETE "$API/v1/cloudbox/$BOX_ID"   # works in any status
