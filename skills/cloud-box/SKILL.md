@@ -40,20 +40,12 @@ SNAPSHOT_ID=$(cb "$API/v1/cloudbox-snapshots?source=catalog&status=ready" \
   | jq -er 'first(.snapshots[] | select(.name == "aws")) | .id')
 ```
 
-- **Starting from saved state:** pick a workspace Snapshot by its `metadata`, such as the commit it was built from. Never pick by name or by "newest": names need not be unique, and other people save Snapshots in the same workspace. Pass the `metadata` filter, which lists only the Snapshots whose metadata contains the given JSON object. Also check each result with jq, and follow `next_cursor` until it is `null` (see [Pagination](https://docs.continuouslabs.ai/api-reference/pagination)):
+- **Starting from saved state:** pick a workspace Snapshot by its `metadata`, such as the commit it was built from. Never pick by name or by "newest" alone: names need not be unique, and other people save Snapshots in the same workspace. The `metadata` filter lists only the Snapshots whose metadata contains the given JSON object, newest first:
 
 ```bash
-find_snapshot() {  # usage: find_snapshot KEY VALUE; prints the newest ready match
-  local cursor="" page id
-  while :; do
-    page=$(cb -G "$API/v1/cloudbox-snapshots" --data-urlencode status=ready --data-urlencode source=box \
-      --data-urlencode "metadata=$(jq -cn --arg k "$1" --arg v "$2" '{($k): $v}')" ${cursor:+--data-urlencode "cursor=$cursor"}) || return 2
-    id=$(jq -r --arg k "$1" --arg v "$2" 'first(.snapshots[] | select(.metadata[$k]? == $v) | .id) // empty' <<<"$page")
-    [ -n "$id" ] && { echo "$id"; return 0; }
-    cursor=$(jq -r '.next_cursor // empty' <<<"$page"); [ -n "$cursor" ] || return 1
-  done
-}
-SNAPSHOT_ID=$(find_snapshot commit "$COMMIT_SHA") || { echo "no ready Snapshot for commit $COMMIT_SHA"; }
+SNAPSHOT_ID=$(cb -G "$API/v1/cloudbox-snapshots" --data-urlencode status=ready --data-urlencode source=box \
+  --data-urlencode "metadata=$(jq -cn --arg c "$COMMIT_SHA" '{commit: $c}')" --data-urlencode limit=1 \
+  | jq -er '.snapshots[0].id') || echo "no ready Snapshot for commit $COMMIT_SHA"
 ```
 
 If nothing matches, tell the user. Do not fall back to another Snapshot unless they say so.
