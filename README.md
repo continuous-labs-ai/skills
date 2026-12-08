@@ -8,7 +8,7 @@ Agent skills that teach coding agents to use Continuous products. Each skill fol
 
 ## Install
 
-Every skill needs a Continuous API key in `CONTINUOUS_API_KEY`.
+Every skill needs a Continuous API key in `CONTINUOUS_API_KEY`. Create one in [the Continuous app](https://app.continuouslabs.ai) under **Settings**, then **API keys**. The [Continuous docs](https://docs.continuouslabs.ai) cover the API in full.
 
 | Agent | Install |
 | --- | --- |

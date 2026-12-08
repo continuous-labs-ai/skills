@@ -1,6 +1,6 @@
 # Cloud Box API reference
 
-Base URL: `https://api.continuouslabs.ai`. Every request sends `Authorization: Bearer $CONTINUOUS_API_KEY`. Request and response bodies are JSON. Errors are `application/problem+json`: `{"code": "...", "detail": "..."}`.
+Base URL: `https://api.continuouslabs.ai`. Every request sends `Authorization: Bearer $CONTINUOUS_API_KEY`; the key resolves to one workspace ([Authentication](https://docs.continuouslabs.ai/api-reference/authentication)). Request and response bodies are JSON. Lists page with `limit` (default 50, at most 200) and an opaque `cursor`, the previous page's `next_cursor`, which is `null` on the last page ([Pagination](https://docs.continuouslabs.ai/api-reference/pagination)). Errors are `application/problem+json` with a stable `code` and a human-readable `detail` ([Errors](https://docs.continuouslabs.ai/api-reference/errors)).
 
 ## Calls
 
@@ -55,11 +55,16 @@ Base URL: `https://api.continuouslabs.ai`. Every request sends `Authorization: B
 
 ## Errors to handle
 
+Use the stable `code` in programs and show `detail` to people. The [Errors](https://docs.continuouslabs.ai/api-reference/errors) page lists the codes every operation shares.
+
 | Status | Code | Meaning |
 | --- | --- | --- |
+| 400 | `bad_request` | The `cursor` or a filter is invalid, or the JSON body is malformed. |
 | 401 | `auth_invalid` | The API key is missing or invalid. |
-| 403 | `auth_forbidden` | Not allowed, for example deleting a catalog Snapshot. |
-| 404 | `cloudbox_not_found`, `cloudbox_snapshot_not_found` | No such ID in this workspace. |
-| 409 | `cloudbox_snapshot_in_use` | Cloud Boxes started from this Snapshot still exist. Delete them first. |
-| 409 | `idempotency_conflict` | The same `Idempotency-Key` was used with a different body. |
-| 429 | | Too many requests. Wait and retry with the same `Idempotency-Key`. |
+| 403 | `auth_forbidden` | The resource belongs to another workspace, or the request changes or deletes a catalog Snapshot. |
+| 404 | `cloudbox_not_found`, `cloudbox_snapshot_not_found` | The ID is unknown. |
+| 409 | `cloudbox_snapshot_in_use` | Delete a Snapshot that Cloud Boxes started from. Delete them first. |
+| 409 | `idempotency_conflict` | A create reuses an `Idempotency-Key` with a different request. |
+| 422 | `validation` | The request violates the schema, for example an unknown `size`. |
+| 429 | `box_quota_exceeded` | Create finds the workspace at its limit of running Boxes. `detail` names the limit and usage ([Quotas and limits](https://docs.continuouslabs.ai/api-reference/quotas)). |
+| 503 | `internal_unavailable`, `auth_provider_unavailable` | A dependency is unavailable. Retry, with the same `Idempotency-Key` for a create. |

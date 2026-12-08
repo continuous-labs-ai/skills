@@ -19,8 +19,8 @@ cb() { curl -sS --fail-with-body -H "Authorization: Bearer $CONTINUOUS_API_KEY" 
 RUN_ID="run-$(date +%s)-$RANDOM"   # tags everything this task creates
 ```
 
-- The API key carries its workspace. Never print it, log it, or write it to a file. If `CONTINUOUS_API_KEY` is not set, stop and ask the user to set it in the environment. Do not ask them to paste it.
-- `cb` exits non-zero on an HTTP error and prints the error body: `{"code": "...", "detail": "..."}`. Check every call, branch on `code`, and show `detail` to the user.
+- The API key resolves to one workspace, so no workspace header is needed. Never print it, log it, or write it to a file. If `CONTINUOUS_API_KEY` is not set, stop and ask the user to create a key in [the Continuous app](https://app.continuouslabs.ai) under **Settings**, then **API keys**, and set it in the environment. Do not ask them to paste it. See [Authentication](https://docs.continuouslabs.ai/api-reference/authentication).
+- `cb` exits non-zero on an HTTP error and prints the `application/problem+json` body: `{"code": "...", "detail": "..."}`. Check every call. Use the stable `code` in your logic, and show `detail` to the user. See [Errors](https://docs.continuouslabs.ai/api-reference/errors).
 - Build request bodies with `jq -n --arg`, never by pasting values into JSON strings.
 - Shell variables may not survive between your tool calls. Write down the IDs you create (Cloud Boxes and Snapshots) in your notes as you go, so you can always clean them up.
 
@@ -33,7 +33,7 @@ SNAPSHOT_ID=$(cb "$API/v1/cloudbox-snapshots?source=catalog&status=ready" \
   | jq -er 'first(.snapshots[] | select(.name == "aws")) | .id')
 ```
 
-- **Starting from saved state:** pick a workspace Snapshot by its `metadata`, such as the commit it was built from. Never pick by name or by "newest": names need not be unique, and other people save Snapshots in the same workspace. The list has no metadata filter, so filter with jq and follow `next_cursor`:
+- **Starting from saved state:** pick a workspace Snapshot by its `metadata`, such as the commit it was built from. Never pick by name or by "newest": names need not be unique, and other people save Snapshots in the same workspace. The list has no metadata filter, so filter with jq and follow `next_cursor` until it is `null` (see [Pagination](https://docs.continuouslabs.ai/api-reference/pagination)):
 
 ```bash
 find_snapshot() {  # usage: find_snapshot KEY VALUE; prints the newest ready match
@@ -69,7 +69,8 @@ done
 - `snapshot_id` is required. `size` is `small`, `medium`, or `large` (default `large`); start with `small` unless the work needs more. `name` and `metadata` are optional.
 - A retry with the same `Idempotency-Key` returns the same Cloud Box instead of a second one.
 - The create response also holds the credential. Read only the ID from it, as above.
-- A Cloud Box usually runs within seconds. If it is not `running` after about 3 minutes, or it is `stopped`, report `error.code` (for example `box_quota_exceeded`) and delete it.
+- A Cloud Box usually runs within seconds. If it is not `running` after about 3 minutes, or it is `stopped`, report `error.code` and delete it.
+- Running Cloud Boxes count against the workspace's quota. When it is full, create answers 429 `box_quota_exceeded`, whose `detail` names the limit and current usage: tell the user, and do not delete Cloud Boxes you did not create to make room. See [Quotas and limits](https://docs.continuouslabs.ai/api-reference/quotas).
 
 ## Use the Cloud Box
 
