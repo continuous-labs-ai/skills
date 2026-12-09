@@ -1,0 +1,17 @@
+{
+  "name": "continuous",
+  "version": "0.1.0",
+  "description": "Skills for using Continuous products, starting with Cloud Box.",
+  "author": { "name": "Continuous Labs" },
+  "repository": "https://github.com/continuous-labs-ai/skills",
+  "keywords": ["continuous", "cloud-box", "aws", "snapshots"],
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "Continuous",
+    "shortDescription": "Cloud Boxes and Snapshots",
+    "developerName": "Continuous Labs",
+    "category": "Developer Tools",
+    "capabilities": ["Interactive", "Write"],
+    "defaultPrompt": ["Start a Cloud Box from a Snapshot and deploy this project to it"]
+  }
+}

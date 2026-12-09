@@ -1,0 +1,12 @@
+{
+  "name": "continuous-labs",
+  "interface": { "displayName": "Continuous" },
+  "plugins": [
+    {
+      "name": "continuous",
+      "source": { "source": "url", "url": "https://github.com/continuous-labs-ai/skills.git" },
+      "policy": { "installation": "AVAILABLE", "authentication": "ON_INSTALL" },
+      "category": "Developer Tools"
+    }
+  ]
+}
