@@ -1,0 +1,40 @@
+name: Skills Checks
+
+on:
+  pull_request:
+    branches: [main]
+  merge_group:
+  workflow_dispatch:
+
+concurrency:
+  group: skills-checks-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  all-green:
+    name: Skills All green
+    runs-on: blacksmith-2vcpu-ubuntu-2404
+    timeout-minutes: 10
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Set up uv
+        uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+      - name: Validate skills
+        run: |
+          for skill in skills/*/; do
+            uvx --from skills-ref==0.1.1 agentskills validate "$skill"
+          done
+      - name: Check manifests agree
+        run: |
+          manifests=(plugin.json gemini-extension.json .claude-plugin/plugin.json .codex-plugin/plugin.json .cursor-plugin/plugin.json)
+          versions=$(for f in "${manifests[@]}"; do jq -er .version "$f"; done | sort -u)
+          names=$(for f in "${manifests[@]}"; do jq -er .name "$f"; done | sort -u)
+          for f in .claude-plugin/marketplace.json .cursor-plugin/marketplace.json .agents/plugins/marketplace.json; do jq -e . "$f" >/dev/null; done
+          [ "$(wc -l <<<"$versions")" = 1 ] || { echo "::error::manifest versions differ: $versions"; exit 1; }
+          [ "$(wc -l <<<"$names")" = 1 ] || { echo "::error::manifest names differ: $names"; exit 1; }
