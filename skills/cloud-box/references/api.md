@@ -38,7 +38,7 @@ Base URL: `https://api.continuouslabs.ai`. Every request sends `Authorization: B
 - `status`: `starting`, then `running`. `stopping` and `stopped` mean the Cloud Box is not serving requests; when it stopped without being asked to, `error` says why. After a quiet period, the first request to a running Cloud Box can take longer.
 - `error`: why it stopped without being asked to (`cloudbox_start_failed`, `cloudbox_runtime_lost`, `cloudbox_unrestorable`, `box_capacity`, `box_quota_exceeded`), else null.
 - `endpoint`: base URL of the Cloud Box.
-- `console_url`: opens a web console for the Cloud Box in a browser.
+- `console_url`: opens a web console for the Cloud Box in a browser. Its host, `box-<box id>-console.<cell>.web.continuouslabs.app`, names the Cloud Box's cell, which the Cloud Box's public addresses share.
 - `metadata`, `name`, `size`, `created_at`.
 - `connection` (read only from `GET /v1/cloudbox/{id}`):
   - `env`: environment variables ready to export.

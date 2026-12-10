@@ -84,6 +84,26 @@ use_box "$BOX_ID" && aws --endpoint-url "$AWS_ENDPOINT_URL" s3 ls
 - S3 clients must use path-style addressing.
 - The Cloud Box starts with `iam_enforcement` `enforce`: it refuses calls its caller's IAM policies do not allow, as AWS does.
 - To call AWS's own hostnames (for example an API Gateway `execute-api` URL), use `connection.proxy` for that one command only. See [references/api.md](references/api.md).
+- `use_box` looks the Cloud Box up each time it runs. If your commands run in separate shells, you may instead save its variables once to a file only you can read, in a directory of your own, and source that file at the start of each command:
+
+```bash
+BOX_DIR=$(mktemp -d) && (umask 077; cb "$API/v1/cloudbox/$BOX_ID" \
+  | jq -r '.connection.env | to_entries[] | "export \(.key)=\(.value | @sh)"' > "$BOX_DIR/env")
+. "$BOX_DIR/env" && aws --endpoint-url "$AWS_ENDPOINT_URL" s3 ls
+```
+
+## Work with what runs in the Cloud Box
+
+A Cloud Box is an AWS account. From outside, you reach it in two ways:
+
+- **Its AWS API**, through `connection` (`use_box`), for anything the AWS CLI or SDKs can do.
+- **Its public addresses**, one per internet-facing load balancer: `https://box-<box id>-<load balancer name>.<cell>.web.continuouslabs.app`, where `<cell>` is the one in the Cloud Box's `console_url`.
+
+What else is reachable from outside depends on how the resources in the Cloud Box are configured, as in any AWS account.
+
+- **Reach what isn't exposed from inside.** If a resource you need has no public address, don't change its configuration just to reach it. Run a short task inside the Cloud Box that can reach it, for example `aws ecs run-task` with the network configuration of a service that already does, and read its output from CloudWatch Logs.
+- **Diagnose with the Cloud Box's own signals:** service events, stopped tasks' reasons, and CloudWatch Logs, as you would in an AWS account.
+- **Wait with a bound.** When you start something that takes time, check that it started, then wait with the AWS CLI's waiters or a loop with a maximum count that stops on errors.
 
 ## Save a Snapshot
 
