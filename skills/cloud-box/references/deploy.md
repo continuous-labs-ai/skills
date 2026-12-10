@@ -33,7 +33,7 @@ cb "$API/v1/cloudbox/$BOX_ID/public-addresses" | jq -r '.public_addresses[] | "\
 - The list is empty until an internet-facing load balancer exists. Poll for it after a deploy.
 - As with an internet-facing load balancer in AWS, the backend must do its own authentication, and must allow the frontend's origin in CORS.
 
-## Infrastructure
+## Deploy infrastructure
 
 Deploy infrastructure to a Cloud Box with the same tool and code that deploys it to AWS.
 
@@ -44,9 +44,9 @@ Deploy infrastructure to a Cloud Box with the same tool and code that deploys it
 - **Secrets**: put test values in the Cloud Box's Secrets Manager or SSM Parameter Store.
 - **Save the result**: when the infrastructure applies cleanly, save a Snapshot with metadata that identifies the infrastructure code, such as `{"infra": "<git tree hash of the infra directory>"}` (`git rev-parse HEAD:infra`). Later Cloud Boxes start from it with the infrastructure in place, so only the application needs a deploy. Look it up by that metadata, as in [Pick a Snapshot](../SKILL.md#pick-a-snapshot).
 
-## Scenarios
+## Deploy and test an application
 
-Pick the scenario by two things: where the backend runs, and who drives the test. A person tests by hand; a test suite tests automatically.
+With the infrastructure in place, run and test the application against the Cloud Box. How depends on the scenario. Pick it by two things: where the backend runs, and who drives the test. A person tests by hand; a test suite tests automatically.
 
 | Scenario | Backend runs | Frontend runs | Cloud Box lifetime |
 | --- | --- | --- | --- |
@@ -61,7 +61,7 @@ When the backend needs a resource that local code cannot reach (see [What can re
 
 ### Rules for every scenario
 
-- Start from a Snapshot that already holds the infrastructure (see [Infrastructure](#infrastructure)), when one exists for the current infrastructure code. Otherwise start from the `aws` catalog Snapshot and apply the infrastructure.
+- Start from a Snapshot that already holds the infrastructure (see [Deploy infrastructure](#deploy-infrastructure)), when one exists for the current infrastructure code. Otherwise start from the `aws` catalog Snapshot and apply the infrastructure.
 - Give each Cloud Box `metadata` that says what it is for, such as `{"purpose": "e2e", "commit": "<sha>"}`, or `{"purpose": "preview", "pr": 123}`. The metadata lets you or a later job find the Cloud Box, and lets people in the workspace see why it exists.
 - Connect the application through the environment variables in `connection.env`, never through values copied into code or committed files.
 - Keep the user's real AWS profile out of the shell, the test process, and the application's environment.
