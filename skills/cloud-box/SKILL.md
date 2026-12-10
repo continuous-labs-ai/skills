@@ -98,10 +98,6 @@ cb "$API/v1/cloudbox/$BOX_ID/public-addresses" | jq -r '.public_addresses[] | "\
 
 - The list is empty until an internet-facing resource exists, so poll for it after a deploy. As with an internet-facing load balancer in AWS, the service behind it must do its own authentication, and must allow a browser frontend's origin in CORS.
 
-## Deploy and test an application
-
-To deploy infrastructure and/or an application to a Cloud Box, or to test an application against one, read [references/deploy.md](references/deploy.md). It covers how to deploy infrastructure and run the backend in the Cloud Box, and the Cloud Box lifetime and setup for each test scenario: interactive and automated backend tests, interactive and automated frontend tests, and hosted previews.
-
 ## Save a Snapshot
 
 Save a running Cloud Box so later Cloud Boxes can start from its state. Tag the Snapshot with metadata you will look it up by later, such as the commit it was built from:
@@ -134,6 +130,10 @@ cb -X DELETE "$API/v1/cloudbox/$BOX_ID" && echo deleted   # works in any status
 - Deleting a Cloud Box keeps its Snapshots. Delete a Snapshot only when it is one you saved and the user does not want to keep it: `cb -X DELETE "$API/v1/cloudbox-snapshots/$SAVED_SNAPSHOT_ID"`.
 - Deleting a Snapshot returns 409 `cloudbox_snapshot_in_use` while any Cloud Box started from it exists. Catalog Snapshots cannot be deleted (403).
 - Never delete Cloud Boxes or Snapshots you did not create unless the user asks.
+
+## Deploy and test an application
+
+To deploy infrastructure and/or an application to a Cloud Box, or to test an application against one, read [references/deploy.md](references/deploy.md). It covers how to deploy infrastructure and run the backend in the Cloud Box, and the Cloud Box lifetime and setup for each test scenario: interactive and automated backend tests, interactive and automated frontend tests, and hosted previews.
 
 ## More
 
