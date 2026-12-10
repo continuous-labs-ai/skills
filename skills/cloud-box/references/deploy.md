@@ -99,7 +99,7 @@ A browser test suite drives the local frontend.
 
 ### 5. Hosted frontend preview
 
-A branch gets a hosted preview deployment of the frontend, such as a Vercel preview deployment, and its own Cloud Box that runs the backend. People open the preview URL and use the frontend against that backend. A preview is useful before a pull request exists, and a pull request is a common place to make one. The steps below use Vercel as the example; other hosts work the same way. Run them from a local shell or from a CI workflow, such as on each push to the branch.
+A branch gets a hosted preview deployment of the frontend, such as a Vercel preview deployment, and its own Cloud Box that runs the backend. People open the preview URL and use the frontend against that backend. You can make a preview for any branch, with or without a pull request. The steps below use Vercel as the example; other hosts work the same way. Run them from a local shell or from a CI workflow, such as on each push to the branch.
 
 1. Look for the branch's Cloud Box by metadata: `cb -G "$API/v1/cloudbox" --data-urlencode "metadata=$(jq -cn --arg b "$BRANCH" '{purpose: "preview", branch: $b}')"`. Create one only when none exists. Run the preview jobs of one branch one at a time, so two jobs do not create two Cloud Boxes.
 2. [Run the backend in the Cloud Box](#run-the-backend-in-the-cloud-box), and read its public address.
