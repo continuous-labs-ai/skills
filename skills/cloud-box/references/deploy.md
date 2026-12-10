@@ -23,7 +23,7 @@ Deploy infrastructure to a Cloud Box with the same tool and code that deploys it
 
 ## Deploy and test an application
 
-With the infrastructure in place, the backend always runs in the Cloud Box, as it would in an AWS account. Pick the scenario by what you test and how. An interactive test is driven step by step, by a person or by you; an automated test is a test suite that runs on its own.
+In every scenario, deploy the backend to the Cloud Box, as you would deploy it to AWS, and test it from outside. Pick the scenario by what you test and how. An interactive test is driven step by step, by a person or by you; an automated test is a test suite that runs on its own.
 
 | What you test | Interactive | Automated |
 | --- | --- | --- |
