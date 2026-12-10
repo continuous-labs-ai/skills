@@ -22,9 +22,17 @@ The backend runs in the Cloud Box, on the infrastructure above, deployed as it w
 - `metadata` that says what a Cloud Box is for, such as `{"purpose": "e2e", "commit": "<sha>"}`, lets you, later jobs, and people in the workspace find it and see why it exists.
 - Keep the user's real AWS profile out of the shell and the test process.
 
+What you test decides what calls the public address. How you test decides how long the Cloud Box lives.
+
+| What you test | Interactive (a person or you) | Automated (a test suite) |
+| --- | --- | --- |
+| The backend's API | Call the public address | The suite's base URL is the public address |
+| A frontend on a local dev server | The dev server's API base URL is the public address; use the frontend in a browser | A browser suite drives that dev server |
+| A frontend in a hosted preview | See [Hosted frontend previews](#hosted-frontend-previews) | |
+
 ### Interactive tests
 
-When a person tests the backend or a local frontend, give them the public address and the Cloud Box's `console_url`, and delete the Cloud Box only when they say they are done. During a long pause you can stop the Cloud Box and start it later: it keeps its state, ID, and credential.
+The Cloud Box lives until the testing is done. When you drive the test yourself, delete the Cloud Box when you are done. When a person drives it, give them the public address (or the local frontend's URL) and the Cloud Box's `console_url`, and delete the Cloud Box only when they say they are done. During a long pause you can stop the Cloud Box and start it later: it keeps its state, ID, and credential.
 
 ### Automated tests
 
