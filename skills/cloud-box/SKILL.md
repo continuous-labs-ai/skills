@@ -123,9 +123,8 @@ Delete every Cloud Box you create when the task is done, including after a failu
 cb -X DELETE "$API/v1/cloudbox/$BOX_ID" && echo deleted   # works in any status
 ```
 
-- To keep a Cloud Box for later without using a running slot, stop it instead: `POST /v1/cloudbox/{id}/stop`, then read it until it is `stopped`. `POST /v1/cloudbox/{id}/start` restores it with the same ID, credential, and state. A stopped Cloud Box answers AWS calls with `ServiceUnavailable`.
 - A delete that succeeds returns 204 with no body, and `cb` exits 0. That is the confirmation: you do not need to read the Cloud Box or Snapshot again.
-
+- To keep a Cloud Box for later without using a running slot, stop it instead: `POST /v1/cloudbox/{id}/stop`, then read it until it is `stopped`. `POST /v1/cloudbox/{id}/start` restores it with the same ID, credential, and state. A stopped Cloud Box answers AWS calls with `ServiceUnavailable`.
 - Delete Cloud Boxes and Snapshots by the IDs you created.
 - Deleting a Cloud Box keeps its Snapshots. Delete a Snapshot only when it is one you saved and the user does not want to keep it: `cb -X DELETE "$API/v1/cloudbox-snapshots/$SAVED_SNAPSHOT_ID"`.
 - Deleting a Snapshot returns 409 `cloudbox_snapshot_in_use` while any Cloud Box started from it exists. Catalog Snapshots cannot be deleted (403).

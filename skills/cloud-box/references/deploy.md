@@ -12,14 +12,14 @@ Read this when a task deploys infrastructure and/or an application to a Cloud Bo
 
 ## Deploy infrastructure
 
-Deploy infrastructure to a Cloud Box with the same tool and code that deploys it to AWS.
+Deploy infrastructure to a Cloud Box with the same tool and code that deploys it to AWS. Create a Cloud Box from the `aws` catalog Snapshot (an empty AWS account), as in [SKILL.md](../SKILL.md#create-a-cloud-box), then apply the infrastructure to it.
 
 - Run `use_box "$BOX_ID"` in the same shell before every plan, apply, or deploy. If it fails, stop: the tool would otherwise use the user's real AWS credentials.
 - **Terraform**: use a current AWS provider, which reads `AWS_ENDPOINT_URL`. The provider block must set no `profile`, `assume_role`, `endpoints`, or hard-coded keys: each of them overrides the Cloud Box's settings. Check every provider alias, not only the default one. When `AWS_ENDPOINT_URL` is a hostname with no path, also set `s3_use_path_style = true`. Keep a separate state for each Cloud Box, such as a local state file in a directory named for the Cloud Box. Never point a Cloud Box deploy at a state backend that real AWS deploys use.
 - **CloudFormation, SAM, and CDK**: pass `--endpoint-url "$AWS_ENDPOINT_URL"` where the CLI takes it, or rely on `AWS_ENDPOINT_URL` with a current CLI and SDK.
-- **Container images**: build them locally and push them to the Cloud Box's own ECR. `aws --endpoint-url "$AWS_ENDPOINT_URL" ecr get-login-password | docker login --username AWS --password-stdin <registry>`, where `<registry>` is the host of the `repositoryUri` that `create-repository` or `describe-repositories` returns. Reference images by that URI in task definitions and functions.
+- **Container images**: build them locally and push them to the Cloud Box's own ECR. `aws --endpoint-url "$AWS_ENDPOINT_URL" ecr get-login-password | docker login --username AWS --password-stdin <registry>`, where `<registry>` is the host of the `repositoryUri` that `create-repository` or `describe-repositories` returns. Tag each image, such as with the commit it was built from, and reference it by `<repositoryUri>:<tag>` in Kubernetes manifests, task definitions, and functions.
 - **Secrets**: put test values in the Cloud Box's Secrets Manager or SSM Parameter Store.
-- **Save the result**: when the infrastructure applies cleanly, save a Snapshot with metadata that identifies the infrastructure code, such as `{"infra": "<git tree hash of the infra directory>"}` (`git rev-parse HEAD:infra`). Later Cloud Boxes start from it with the infrastructure in place, so only the application needs a deploy. Look it up by that metadata, as in [Pick a Snapshot](../SKILL.md#pick-a-snapshot).
+- **Save the result**: when the infrastructure applies cleanly, save a Snapshot with metadata that identifies the infrastructure code, such as `{"infra": "<git tree hash of the infra directory>"}` (`git rev-parse HEAD:infra`). Later Cloud Boxes start from it with the infrastructure in place, so only the application needs a deploy. Save another Snapshot the same way after you load seed data, when tests need it. Look it up by that metadata, as in [Pick a Snapshot](../SKILL.md#pick-a-snapshot).
 
 ## Deploy and test an application
 
@@ -45,7 +45,7 @@ A Cloud Box for an interactive test lives until the testing is done. One for an 
 
 Every scenario deploys the backend this way, behind an internet-facing load balancer. Repeat it after each backend change.
 
-1. Run `use_box "$BOX_ID"`. Build the backend's image and push it to the Cloud Box's ECR.
+1. Run `use_box "$BOX_ID"`. Build the backend's image, and push it to the Cloud Box's ECR as described under Container images in [Deploy infrastructure](#deploy-infrastructure). `$IMAGE_URI` below is its `<repositoryUri>:<tag>`.
 2. Deploy it. On EKS, point `kubectl` at the cluster, as in AWS, and roll the new image out:
 
    ```bash
@@ -84,9 +84,9 @@ Optionally, to save time with parallel runs, set up once and copy: one job deplo
 
 The frontend's dev server runs locally, and a person, or you, uses it in a browser.
 
-- Set up the Cloud Box and the backend as in scenario 1.
-- Set the frontend's API base URL to the backend's public address. If the dev server can forward API calls (a proxy or rewrite), use that: the browser then talks to one origin, so there is no CORS setup and the backend's cookies are kept. Otherwise the backend's CORS settings must allow the dev server's origin.
-- Leave the Cloud Box running until the testing is done, as in scenario 1.
+1. Set up the Cloud Box and the backend as in scenario 1, step 1.
+2. Set the frontend's API base URL to the backend's public address, and start the dev server. If the dev server can forward API calls (a proxy or rewrite), use that: the browser then talks to one origin, so there is no CORS setup and the backend's cookies are kept. Otherwise the backend's CORS settings must allow the dev server's origin.
+3. Leave the Cloud Box running until the testing is done, as in scenario 1.
 
 ### 4. Automated frontend test
 
@@ -101,9 +101,9 @@ A browser test suite drives the local frontend.
 
 A branch gets a hosted preview deployment of the frontend, such as a Vercel preview deployment, and its own Cloud Box that runs the backend. People open the preview URL and use the frontend against that backend. You can make a preview for any branch, with or without a pull request. The steps below use Vercel as the example; other hosts work the same way. Run them from a local shell or from a CI workflow, such as on each push to the branch.
 
-1. Look for the branch's Cloud Box by metadata: `cb -G "$API/v1/cloudbox" --data-urlencode "metadata=$(jq -cn --arg b "$BRANCH" '{purpose: "preview", branch: $b}')"`. Create one only when none exists. Run the preview jobs of one branch one at a time, so two jobs do not create two Cloud Boxes.
+1. Look for the branch's Cloud Box by metadata: `cb -G "$API/v1/cloudbox" --data-urlencode "metadata=$(jq -cn --arg b "$BRANCH" '{purpose: "preview", branch: $b}')"`. Create one, with that metadata, only when none exists. Run the preview jobs of one branch one at a time, so two jobs do not create two Cloud Boxes.
 2. [Run the backend in the Cloud Box](#run-the-backend-in-the-cloud-box), and read its public address.
-3. Deploy the frontend preview with the backend's public address in the variable the frontend reads for its API base URL. A Vercel build inlines some variables, such as Next.js `NEXT_PUBLIC_*` ones, at build time, and server code reads others at run time, so pass the address both ways:
+3. Deploy the frontend preview with the backend's public address in the variable the frontend reads for its API base URL, `API_URL` in this example. Prefer to forward API calls through the frontend's own server, such as with Next.js rewrites to `API_URL`. The browser then talks only to the preview's origin, so the backend needs no CORS setup for preview URLs, and its cookies are kept. Otherwise, the backend's CORS settings must allow the preview's origin. A Vercel build inlines some variables, such as Next.js `NEXT_PUBLIC_*` ones, at build time, and server code reads others at run time, so pass the address both ways:
 
    ```bash
    vercel deploy --token "$VERCEL_TOKEN" \
@@ -111,9 +111,8 @@ A branch gets a hosted preview deployment of the frontend, such as a Vercel prev
    ```
 
    The command prints the preview URL.
-4. Prefer to forward API calls through the frontend's own server, such as with Next.js rewrites to `API_URL`. The browser then talks only to the preview's origin, so the backend needs no CORS setup for preview URLs, and its cookies are kept. Otherwise, the backend's CORS settings must allow the preview's origin.
-5. Share the preview URL and the Cloud Box's `console_url`, such as in a comment on the pull request when there is one.
-6. When the preview is no longer needed, such as when its pull request closes or its branch is deleted, delete its Cloud Box. A CI workflow should also delete preview Cloud Boxes whose branches are gone, in case an event was missed.
+4. Share the preview URL and the Cloud Box's `console_url`, such as in a comment on the pull request when there is one.
+5. When the preview is no longer needed, such as when its pull request closes or its branch is deleted, delete its Cloud Box. A CI workflow should also delete preview Cloud Boxes whose branches are gone, in case an event was missed.
 
 - A backend-only change needs only step 2: the preview keeps the same public address, so it does not need a new deploy.
 - If the frontend's server code calls AWS itself, pass the variables of `connection.env` with `--env` as well. They are a secret of that Cloud Box only, and they stop working when it is deleted.
