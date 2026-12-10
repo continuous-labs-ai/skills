@@ -36,7 +36,7 @@ Base URL: `https://api.continuouslabs.ai`. Every request sends `Authorization: B
 
 - `id`: `box_...`. `snapshot_id`: the Snapshot it started from.
 - `status`: `starting`, then `running`. `stopping` and `stopped` mean the Cloud Box is not serving requests; when it stopped without being asked to, `error` says why. After a quiet period, the first request to a running Cloud Box can take longer.
-- `error`: why it stopped without being asked to (`cloudbox_start_failed`, `cloudbox_runtime_lost`, `cloudbox_unrestorable`, `box_capacity`, `box_quota_exceeded`), else null.
+- `error`: why it stopped without being asked to (`cloudbox_start_failed`, `cloudbox_runtime_lost`, `box_quota_exceeded`), else null.
 - `endpoint`: base URL of the Cloud Box.
 - `console_url`: opens a web console for the Cloud Box in a browser.
 - `metadata`, `name`, `size`, `created_at`.
@@ -66,5 +66,5 @@ Use the stable `code` in programs and show `detail` to people. The [Errors](http
 | 409 | `cloudbox_snapshot_in_use` | Delete a Snapshot that Cloud Boxes started from. Delete them first. |
 | 409 | `idempotency_conflict` | A create reuses an `Idempotency-Key` with a different request. |
 | 422 | `validation` | The request violates the schema, for example an unknown `size`. |
-| 429 | `box_quota_exceeded` | Create finds the workspace at its limit of running Boxes. `detail` names the limit and usage ([Quotas and limits](https://docs.continuouslabs.ai/api-reference/quotas)). |
+| 429 | `box_quota_exceeded` | Create finds the workspace at its limit of running Cloud Boxes. `detail` names the limit and usage ([Quotas and limits](https://docs.continuouslabs.ai/api-reference/quotas)). |
 | 503 | `internal_unavailable`, `auth_provider_unavailable` | A dependency is unavailable. Retry, with the same `Idempotency-Key` for a create. |

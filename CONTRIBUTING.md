@@ -12,6 +12,6 @@ Keep `name`, `version`, and `description` the same in every manifest, and raise 
 ## Check a change
 
 ```bash
-uvx --from skills-ref agentskills validate skills/cloud-box
+uvx --from skills-ref==0.1.1 agentskills validate skills/cloud-box
 claude plugin validate .
 ```

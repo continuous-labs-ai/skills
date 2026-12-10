@@ -19,6 +19,8 @@ Every skill needs a Continuous API key in `CONTINUOUS_API_KEY`. Create one in [t
 | Gemini CLI | `gemini extensions install https://github.com/continuous-labs-ai/skills` |
 | By hand | Copy `skills/cloud-box` into your agent's skills folder, for example `~/.claude/skills/` or `~/.agents/skills/` |
 
-While this repository is private, these commands use your own GitHub access: GitHub CLI, SSH, or Git credentials.
-
 To change a skill or add one, see [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## License
+
+[Apache License 2.0](LICENSE).
