@@ -23,10 +23,10 @@ use_box() {  # usage: use_box BOX_ID; points AWS tools in this shell at the Clou
   unset AWS_PROFILE AWS_SESSION_TOKEN AWS_SECURITY_TOKEN AWS_DEFAULT_PROFILE
   if [ -s "$env_file" ]; then . "$env_file"; return; fi
   conn=$(cb "$API/v1/cloudbox/$1" | jq -c .connection) || return 1
-  eval "$(jq -r '.env | to_entries[] | select(.key | test("^AWS_[A-Z0-9_]+$")) | "export \(.key)=\(.value | @sh)"' <<<"$conn")"
+  eval "$(jq -r '.env | to_entries[] | select(.key | test("^[A-Z_][A-Z0-9_]*$")) | "export \(.key)=\(.value | @sh)"' <<<"$conn")"
   [ -n "$AWS_ENDPOINT_URL" ] && aws --endpoint-url "$AWS_ENDPOINT_URL" sts get-caller-identity >/dev/null \
     || { echo "Cannot reach the Cloud Box: stop" >&2; return 1; }
-  (umask 077; jq -r '.env | to_entries[] | select(.key | test("^AWS_[A-Z0-9_]+$")) | "export \(.key)=\(.value | @sh)"' <<<"$conn" >"$env_file")
+  (umask 077; jq -r '.env | to_entries[] | select(.key | test("^[A-Z_][A-Z0-9_]*$")) | "export \(.key)=\(.value | @sh)"' <<<"$conn" >"$env_file")
 }
 ```
 
@@ -83,8 +83,8 @@ use_box "$BOX_ID" && aws --endpoint-url "$AWS_ENDPOINT_URL" s3 ls
 ```
 
 - The values include a secret. Never print `connection` or the environment, even while debugging. To inspect a Cloud Box, select non-secret fields only: `jq '{id, status, error}'`.
-- Older tools ignore `AWS_ENDPOINT_URL` for some services and send those calls to real AWS (seen as `InvalidClientTokenId`). The STS check above does not catch that. So pass the endpoint explicitly unless you know the tool reads the variable (AWS CLI v2.13+, current SDKs, Terraform AWS provider 5.x+): `aws --endpoint-url "$AWS_ENDPOINT_URL" ...`, or `endpoint_url=os.environ["AWS_ENDPOINT_URL"]` in boto3. For Terraform, make sure the provider block sets no `profile` or `assume_role`.
-- S3 clients must use path-style addressing.
+- Older tools ignore `AWS_ENDPOINT_URL` for some services and send those calls to real AWS (seen as `InvalidClientTokenId`). The STS check above does not catch that. So pass the endpoint explicitly unless you know the tool reads the variable (AWS CLI v2.13+, current SDKs, a current Terraform AWS provider): `aws --endpoint-url "$AWS_ENDPOINT_URL" ...`, or `endpoint_url=os.environ["AWS_ENDPOINT_URL"]` in boto3. For Terraform, make sure the provider block sets no `profile`, `assume_role`, or `endpoints`.
+- `AWS_ENDPOINT_URL` usually ends in a path that names the Cloud Box, and S3 clients need no setting. When it is a hostname with no path, S3 clients must use path-style addressing. The AWS CLI does this already.
 
 ### Work with what is in the Cloud Box
 
@@ -114,12 +114,13 @@ It is `ready` within seconds, or `failed` with `error`. The Snapshot outlives th
 
 ## Clean up
 
-Delete every Cloud Box you create when the task is done, including after a failure. Delete it last, after your checks have passed, so you do not need to start another one to retry a step. A Cloud Box keeps running, and its credential stays valid, until it is deleted:
+Delete every Cloud Box you create when the task is done, including after a failure. Delete it last, after your checks have passed, so you do not need to start another one to retry a step. A Cloud Box keeps running, and its credential stays valid, until it is stopped or deleted:
 
 ```bash
 cb -X DELETE "$API/v1/cloudbox/$BOX_ID" && echo deleted   # works in any status
 ```
 
+- To keep a Cloud Box for later without using a running slot, stop it instead: `POST /v1/cloudbox/{id}/stop`, then read it until it is `stopped`. `POST /v1/cloudbox/{id}/start` restores it with the same ID, credential, and state. A stopped Cloud Box answers AWS calls with `ServiceUnavailable`.
 - A delete that succeeds returns 204 with no body, and `cb` exits 0. That is the confirmation: you do not need to read the Cloud Box or Snapshot again.
 
 - Delete Cloud Boxes and Snapshots by the IDs you created.

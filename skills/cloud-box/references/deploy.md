@@ -38,10 +38,10 @@ cb "$API/v1/cloudbox/$BOX_ID/public-addresses" | jq -r '.public_addresses[] | "\
 Deploy infrastructure to a Cloud Box with the same tool and code that deploys it to AWS.
 
 - Run `use_box "$BOX_ID"` in the same shell before every plan, apply, or deploy. If it fails, stop: the tool would otherwise use the user's real AWS credentials.
-- **Terraform**: use AWS provider 5.x or later, which reads `AWS_ENDPOINT_URL`. The provider block must set no `profile`, `assume_role`, or hard-coded keys, and must set `s3_use_path_style = true`. Check every provider alias, not only the default one. Keep a separate state for each Cloud Box, such as a local state file in a directory named for the Cloud Box. Never point a Cloud Box deploy at a state backend that real AWS deploys use.
+- **Terraform**: use a current AWS provider, which reads `AWS_ENDPOINT_URL`. The provider block must set no `profile`, `assume_role`, `endpoints`, or hard-coded keys: each of them overrides the Cloud Box's settings. Check every provider alias, not only the default one. When `AWS_ENDPOINT_URL` is a hostname with no path, also set `s3_use_path_style = true`. Keep a separate state for each Cloud Box, such as a local state file in a directory named for the Cloud Box. Never point a Cloud Box deploy at a state backend that real AWS deploys use.
 - **CloudFormation, SAM, and CDK**: pass `--endpoint-url "$AWS_ENDPOINT_URL"` where the CLI takes it, or rely on `AWS_ENDPOINT_URL` with a current CLI and SDK.
 - **Container images**: build them locally and push them to the Cloud Box's own ECR. `aws --endpoint-url "$AWS_ENDPOINT_URL" ecr get-login-password | docker login --username AWS --password-stdin <registry>`, where `<registry>` is the host of the `repositoryUri` that `create-repository` or `describe-repositories` returns. Reference images by that URI in task definitions and functions.
-- **Secrets**: put test values in the Cloud Box's Secrets Manager or SSM Parameter Store. Never copy real secrets into a Cloud Box that you will save as a Snapshot.
+- **Secrets**: put test values in the Cloud Box's Secrets Manager or SSM Parameter Store.
 - **Save the result**: when the infrastructure applies cleanly, save a Snapshot with metadata that identifies the infrastructure code, such as `{"infra": "<git tree hash of the infra directory>"}` (`git rev-parse HEAD:infra`). Later Cloud Boxes start from it in seconds, and only the application needs a deploy. Look it up by that metadata, as in [Pick a Snapshot](../SKILL.md#pick-a-snapshot).
 
 ## Scenarios
@@ -74,7 +74,7 @@ The user runs the backend locally and tries it by hand against the Cloud Box's A
 1. Create a Cloud Box and deploy the infrastructure, or start from a Snapshot that holds it.
 2. Write the Cloud Box's settings to an env file that the backend's own start command loads, mode 600, and add it to `.gitignore`. Use the `AWS_*` keys of `connection.env`, and pass the endpoint to any SDK client the code builds itself.
 3. Tell the user the Cloud Box ID, its `console_url` (to see the resources), and how to start the backend with the file.
-4. Leave the Cloud Box running. Delete it, and the env file, only when the user says they are done.
+4. Leave the Cloud Box running. If the user pauses for a while, you can stop it and start it again later: it keeps its state, ID, and credential. Delete it, and the env file, only when the user says they are done.
 
 ### 2. Automated backend test
 

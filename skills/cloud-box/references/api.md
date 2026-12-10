@@ -13,8 +13,11 @@ Base URL: `https://api.continuouslabs.ai`. Every request sends `Authorization: B
 | `POST /v1/cloudbox` | Create Cloud Box | Creates a Cloud Box from a ready Snapshot. 202 with `{"cloudbox": {...}}`, status `starting`. |
 | `GET /v1/cloudbox` | List Cloud Boxes | Returns the workspace's Cloud Boxes, newest first. Query: `status`, `snapshot_id`, `deleted` (`true` lists the Cloud Boxes deleted in the last 14 days), `metadata` (only Cloud Boxes whose metadata contains this JSON object: each key matches when its value is equal, and a nested object matches when it contains the given keys), `limit`, `cursor`. Returns `{"cloudboxes": [...], "next_cursor": ...}`. |
 | `GET /v1/cloudbox/{id}` | Get Cloud Box | Returns a Cloud Box with its `connection`: the environment variables that point AWS tools at it. |
-| `GET /v1/cloudbox/{id}/public-addresses` | List Cloud Box public addresses | Returns `{"public_addresses": [{name, url, route}]}`: the public address of each internet-facing resource, such as an internet-facing load balancer. `name` is the resource's name, `url` the address, and `route` the name the address reaches inside the Cloud Box. A load balancer's `DNSName` is the host of its `url`. |
-| `POST /v1/cloudbox/{id}/snapshot` | Save Cloud Box as Snapshot | Saves a running Cloud Box as a Snapshot and returns it while `creating`, usually for a few seconds. The Snapshot outlives the Cloud Box. |
+| `PATCH /v1/cloudbox/{id}` | Update Cloud Box | Renames a Cloud Box, or replaces its metadata (null clears it). Omitted fields keep their current values. |
+| `POST /v1/cloudbox/{id}/stop` | Stop Cloud Box | Saves the Cloud Box's state and stops it. 202, status `stopping`; read it until it is `stopped`. A stopped Cloud Box does not count toward the limit of running Cloud Boxes. Stopping a stopping or stopped Cloud Box returns it unchanged. |
+| `POST /v1/cloudbox/{id}/start` | Start Cloud Box | Restores a stopped Cloud Box with the same ID, credential, and state. 202, status `starting`; read it until it is `running`. One that cannot be restored is `stopped` again, with `error`. |
+| `GET /v1/cloudbox/{id}/public-addresses` | List Cloud Box public addresses | Returns `{"public_addresses": [{name, url, route}]}`: the public address of each internet-facing resource, such as an internet-facing load balancer. `name` is the resource's name, `url` the address, and `route` the name the address reaches inside the Cloud Box. A load balancer's `DNSName` is the host of its `url`. A stopped Cloud Box lists the addresses of the Snapshot it started from; they answer once it is started. |
+| `POST /v1/cloudbox/{id}/snapshot` | Save Cloud Box as Snapshot | Saves a running Cloud Box as a Snapshot. 201 with the Snapshot while `creating`, usually for a few seconds. The Snapshot outlives the Cloud Box. |
 | `DELETE /v1/cloudbox/{id}` | Delete Cloud Box | Deletes a Cloud Box in any status, with its credential. 204. Its Snapshots outlive it. |
 
 `POST` calls take an optional `Idempotency-Key` header (up to 256 characters). A retry with the same key and body returns the first result. The same key with a different body returns 409 `idempotency_conflict`.
@@ -34,10 +37,10 @@ Base URL: `https://api.continuouslabs.ai`. Every request sends `Authorization: B
 ## Cloud Box fields
 
 - `id`: `box_...`. `snapshot_id`: the Snapshot it started from.
-- `status`: `starting`, then `running`. `stopping` and `stopped` mean the Cloud Box is not serving requests; when it stopped without being asked to, `error` says why.
+- `status`: `starting`, then `running`. `stopping` and `stopped` mean the Cloud Box is not serving requests, after a stop request or because it could not start or run; then `error` says why. `status_changed_at`: when the status last changed.
 - `error`: why it stopped without being asked to (`cloudbox_start_failed`, `cloudbox_runtime_lost`, `box_quota_exceeded`), else null.
 - `console_url`: opens a web console for the Cloud Box in a browser.
-- `metadata`, `name`, `created_at`.
+- `metadata`, `name`, `type` (`aws`), `created_at`, `last_active_at`, and `deleted_at` (set only on a deleted Cloud Box).
 - `connection` (read only from `GET /v1/cloudbox/{id}`): `type` (`aws`) and `env`, the environment variables ready to export. Export every variable in `env`, and do not build the values yourself.
 
 ## Snapshot fields
@@ -56,9 +59,15 @@ Use the stable `code` in programs and show `detail` to people. The [Errors](http
 | 400 | `bad_request` | The `cursor` or a filter is invalid, or the JSON body is malformed. |
 | 401 | `auth_invalid` | The API key is missing or invalid. |
 | 403 | `auth_forbidden` | The resource belongs to another workspace, or the request changes or deletes a catalog Snapshot. |
-| 404 | `cloudbox_not_found`, `cloudbox_snapshot_not_found` | The ID is unknown. |
+| 404 | `cloudbox_not_found`, `cloudbox_snapshot_not_found` | The ID is unknown, in the path or in a create's `snapshot_id`. |
+| 409 | `cloudbox_snapshot_not_ready` | Create names a Snapshot that is not `ready`. |
+| 409 | `cloudbox_starting` | Save or stop a Cloud Box that is still starting. Wait until it is `running`. |
+| 409 | `cloudbox_stopped` | Save a Cloud Box that is not running. Start it first. |
+| 409 | `cloudbox_not_stopped` | Start a Cloud Box that is not stopped. |
+| 409 | `cloudbox_customer_hosted` | Create in a workspace that runs in its own cloud, where Cloud Boxes are not available yet. |
 | 409 | `cloudbox_snapshot_in_use` | Delete a Snapshot that Cloud Boxes started from. Delete them first. |
 | 409 | `idempotency_conflict` | A create reuses an `Idempotency-Key` with a different request. |
 | 422 | `validation` | The request violates the schema, for example a missing `snapshot_id`. |
-| 429 | `box_quota_exceeded` | Create finds the workspace at its limit of running Cloud Boxes. `detail` names the limit and usage ([Quotas and limits](https://docs.continuouslabs.ai/api-reference/quotas)). |
+| 429 | `box_quota_exceeded` | Create or start finds the workspace at its limit of running Cloud Boxes. `detail` names the limit and usage ([Quotas and limits](https://docs.continuouslabs.ai/api-reference/quotas)). |
+| 503 | `cloudbox_unreachable` | The Cloud Box did not answer a public-addresses call. Retry after a short delay. |
 | 503 | `internal_unavailable`, `auth_provider_unavailable` | A dependency is unavailable. Retry, with the same `Idempotency-Key` for a create. |
