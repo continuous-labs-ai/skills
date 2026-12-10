@@ -73,9 +73,10 @@ A person, or you, calls the backend's API step by step and checks the results.
 
 A test suite calls the backend's API.
 
-- Create the Cloud Box in the suite's setup, [run the backend in it](#run-the-backend-in-the-cloud-box), and give its public address to the suite as its base URL. Delete the Cloud Box in the suite's teardown. In a shell script, use `trap 'cb -X DELETE "$API/v1/cloudbox/$BOX_ID"' EXIT` right after the create succeeds. In a test framework, use its global setup and teardown hooks.
-- Start from a Snapshot that holds the infrastructure and the seed data, so each run starts from the same state. Tests that change data then cannot affect the next run.
-- Parallel runs, such as CI shards, each need their own Cloud Box. Within one run, keep tests apart with unique resource names or key prefixes.
+1. In the suite's global setup, create a Cloud Box from a Snapshot that holds the infrastructure and the seed data, so each run starts from the same state and tests that change data cannot affect the next run. Parallel runs, such as CI shards, each create their own Cloud Box.
+2. [Run the backend in it](#run-the-backend-in-the-cloud-box), and give its public address to the suite as its base URL.
+3. Run the tests. Within one run, keep tests apart with unique resource names or key prefixes.
+4. Delete the Cloud Box in the suite's global teardown, also when tests fail. In a shell script, set `trap 'cb -X DELETE "$API/v1/cloudbox/$BOX_ID"' EXIT` right after the create succeeds.
 
 ### 3. Interactive frontend test
 
@@ -89,10 +90,10 @@ The frontend's dev server runs locally, and a person, or you, uses it in a brows
 
 A browser test suite drives the local frontend.
 
-- Set up the Cloud Box and the backend as in scenario 2: create it in the suite's global setup and delete it in its global teardown.
-- Pass the backend's public address to the frontend's build or dev server before it starts, through the variable it reads.
-- Wait for the public address to answer the backend's health check before the first test.
-- Parallel runs each need their own Cloud Box and their own dev server port.
+1. In the suite's global setup, create the Cloud Box and run the backend in it, as in scenario 2, steps 1 and 2. Parallel runs each create their own Cloud Box and use their own dev server port.
+2. Pass the backend's public address to the frontend's build or dev server before it starts, through the variable it reads.
+3. Wait for the public address to answer the backend's health check, then run the tests.
+4. Delete the Cloud Box in the suite's global teardown, as in scenario 2.
 
 ### 5. Hosted preview
 
