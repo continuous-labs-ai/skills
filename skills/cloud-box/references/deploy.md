@@ -98,7 +98,7 @@ A test suite calls the backend's API.
 
 - Create the Cloud Box in the suite's setup, [run the backend in it](#run-the-backend-in-the-cloud-box), and give its public address to the suite as its base URL. Delete the Cloud Box in the suite's teardown. In a shell script, use `trap 'cb -X DELETE "$API/v1/cloudbox/$BOX_ID"' EXIT` right after the create succeeds. In a test framework, use its global setup and teardown hooks.
 - Start from a Snapshot that holds the infrastructure and the seed data, so each run starts from the same state. Tests that change data then cannot affect the next run.
-- Parallel runs, such as CI shards, each need their own Cloud Box, and each counts against the workspace's quota. Within one run, keep tests apart with unique resource names or key prefixes.
+- Parallel runs, such as CI shards, each need their own Cloud Box. Within one run, keep tests apart with unique resource names or key prefixes.
 
 ### 3. Interactive frontend test
 
@@ -128,4 +128,3 @@ Each pull request gets a hosted frontend preview deployment and a Cloud Box that
 5. When the pull request closes or merges, delete its Cloud Box. Also delete preview Cloud Boxes whose pull requests are closed, in case a close event was missed.
 
 - If the frontend also has server code that calls AWS, set the variables of `connection.env` as preview-only environment variables. They are a secret of that Cloud Box only, and they stop working when it is deleted.
-- Keep the number of open previews within the workspace's quota. When create returns 429 `box_quota_exceeded`, tell the pull request's author, and do not delete another pull request's Cloud Box to make room.
