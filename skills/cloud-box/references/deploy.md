@@ -46,15 +46,15 @@ Deploy infrastructure to a Cloud Box with the same tool and code that deploys it
 
 ## Deploy and test an application
 
-With the infrastructure in place, the backend runs in the Cloud Box, as it would in an AWS account, and the test drives it from outside. Pick the scenario by who drives the test and where the frontend runs. A person tests by hand; a test suite tests automatically.
+With the infrastructure in place, the backend always runs in the Cloud Box, as it would in an AWS account. Pick the scenario by what you test and who drives the test:
 
-| Scenario | Driven by | Frontend runs | Cloud Box lifetime |
-| --- | --- | --- | --- |
-| 1. Manual backend test | The user, calling the backend's API | None | Until the user is done |
-| 2. Automated backend test | A test suite, calling the backend's API | None | One test run |
-| 3. Manual frontend test | The user, in a browser | Local | Until the user is done |
-| 4. Automated frontend test | A test suite, in a test browser | Local | One test run |
-| 5. Hosted preview | Reviewers, in a browser | Hosted preview deployment | One pull request |
+| What you test | By hand | By a test suite |
+| --- | --- | --- |
+| The backend's API | [1. Manual backend test](#1-manual-backend-test) | [2. Automated backend test](#2-automated-backend-test) |
+| A frontend on a local dev server | [3. Manual frontend test](#3-manual-frontend-test) | [4. Automated frontend test](#4-automated-frontend-test) |
+| A frontend in a hosted preview | [5. Hosted preview](#5-hosted-preview) | |
+
+A Cloud Box for testing by hand lives until the user is done. One for a test suite lives for one test run. One for a hosted preview lives as long as its pull request.
 
 ### Rules for every scenario
 
