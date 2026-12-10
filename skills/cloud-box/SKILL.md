@@ -5,7 +5,7 @@ license: Apache-2.0
 compatibility: Requires curl 7.76+, jq, network access to the Continuous API, and a Continuous API key in CONTINUOUS_API_KEY.
 metadata:
   author: continuous-labs-ai
-  version: "0.1.0"
+  version: "0.2.0"
 ---
 
 # Cloud Box
@@ -94,6 +94,10 @@ use_box "$BOX_ID" && aws --endpoint-url "$AWS_ENDPOINT_URL" s3 ls
 - A Cloud Box behaves like an AWS account, so inspect it the way you would inspect an account: list and describe its resources with the AWS CLI.
 - Reach public resources from outside at the addresses the AWS API reports for them, such as an internet-facing load balancer's `DNSName` or a public EKS cluster's endpoint.
 
+## Deploy and test an application
+
+To deploy infrastructure or an application to a Cloud Box, or to test an application against one, read [references/deploy.md](references/deploy.md). It covers what local code and browsers can reach in a Cloud Box, how to deploy infrastructure and container images, and the Cloud Box lifetime and setup for each test scenario: manual and automated backend tests, backend end-to-end tests, frontend tests, and hosted previews.
+
 ## Save a Snapshot
 
 Save a running Cloud Box so later Cloud Boxes can start from its state. Tag the Snapshot with metadata you will look it up by later, such as the commit it was built from:
@@ -128,4 +132,4 @@ cb -X DELETE "$API/v1/cloudbox/$BOX_ID" && echo deleted   # works in any status
 
 ## More
 
-[references/api.md](references/api.md) lists every call this skill uses, with fields, statuses, and error codes.
+[references/api.md](references/api.md) lists every call this skill uses, with fields, statuses, and error codes. [references/deploy.md](references/deploy.md) covers deploying and testing applications.
