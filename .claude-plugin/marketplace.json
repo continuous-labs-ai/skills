@@ -1,0 +1,12 @@
+{
+  "name": "continuous-labs",
+  "description": "Agent skills for Continuous products.",
+  "owner": { "name": "Continuous Labs" },
+  "plugins": [
+    {
+      "name": "continuous",
+      "source": "./",
+      "description": "Skills for using Continuous products, starting with Cloud Box."
+    }
+  ]
+}
