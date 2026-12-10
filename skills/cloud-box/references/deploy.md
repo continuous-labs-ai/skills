@@ -15,7 +15,7 @@ Read this when a task deploys infrastructure or an application to a Cloud Box, o
 | From | To | How |
 | --- | --- | --- |
 | Local code | AWS APIs (S3, SQS, DynamoDB, ECR, and others) | `use_box`, then the AWS CLI or SDK with `AWS_ENDPOINT_URL`. |
-| Local code or a browser | An internet-facing load balancer in the Cloud Box | Its public address (below), open to anyone. |
+| Local code or a browser | An internet-facing load balancer in the Cloud Box | Its public address (below). |
 | Local code | An AWS hostname, such as an API Gateway `execute-api` URL | The Cloud Box proxy, `connection.proxy` ([api.md](api.md)). A browser cannot use it. |
 | Compute in the Cloud Box | AWS APIs and other resources in its VPC | As in AWS: AWS hostnames and the endpoints the AWS API reports. |
 | Local code | A resource with no public address, such as a private database | Not reachable. Run the backend that uses it in the Cloud Box, or run that dependency locally. |
@@ -32,7 +32,7 @@ cb "$API/v1/cloudbox/$BOX_ID/public-addresses" | jq -r '.public_addresses[] | "\
 
 - `name` is the load balancer's name and `url` is the address. Pick the address by `name`, never by position.
 - The list is empty until an internet-facing load balancer exists. Poll for it after a deploy.
-- Anyone with the URL can call it, as with an internet-facing load balancer in AWS. The backend must do its own authentication, and must allow the frontend's origin in CORS.
+- As with an internet-facing load balancer in AWS, the backend must do its own authentication, and must allow the frontend's origin in CORS.
 
 ## Infrastructure
 
