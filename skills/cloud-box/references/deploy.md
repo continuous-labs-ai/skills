@@ -46,15 +46,15 @@ Deploy infrastructure to a Cloud Box with the same tool and code that deploys it
 
 ## Deploy and test an application
 
-With the infrastructure in place, the backend always runs in the Cloud Box, as it would in an AWS account. Pick the scenario by what you test and who drives the test:
+With the infrastructure in place, the backend always runs in the Cloud Box, as it would in an AWS account. Pick the scenario by what you test and how. An interactive test is driven step by step, by a person or by you; an automated test is a test suite that runs on its own.
 
-| What you test | By hand | By a test suite |
+| What you test | Interactive | Automated |
 | --- | --- | --- |
-| The backend's API | [1. Manual backend test](#1-manual-backend-test) | [2. Automated backend test](#2-automated-backend-test) |
-| A frontend on a local dev server | [3. Manual frontend test](#3-manual-frontend-test) | [4. Automated frontend test](#4-automated-frontend-test) |
+| The backend's API | [1. Interactive backend test](#1-interactive-backend-test) | [2. Automated backend test](#2-automated-backend-test) |
+| A frontend on a local dev server | [3. Interactive frontend test](#3-interactive-frontend-test) | [4. Automated frontend test](#4-automated-frontend-test) |
 | A frontend in a hosted preview | [5. Hosted preview](#5-hosted-preview) | |
 
-A Cloud Box for testing by hand lives until the user is done. One for a test suite lives for one test run. One for a hosted preview lives as long as its pull request.
+A Cloud Box for an interactive test lives until the testing is done. One for an automated test lives for one test run. One for a hosted preview lives as long as its pull request.
 
 ### Rules for every scenario
 
@@ -84,13 +84,13 @@ Every scenario deploys the backend this way, behind an internet-facing load bala
 
 When something fails, read the backend's logs in CloudWatch Logs in the Cloud Box. A test or setup step may also seed or inspect data through the AWS APIs, after `use_box`.
 
-### 1. Manual backend test
+### 1. Interactive backend test
 
-The user tries the backend's API by hand.
+A person, or you, calls the backend's API step by step and checks the results.
 
 1. Create a Cloud Box from a Snapshot that holds the infrastructure, and [run the backend in it](#run-the-backend-in-the-cloud-box).
-2. Tell the user the Cloud Box ID, the backend's public address, and the Cloud Box's `console_url` (to see the resources).
-3. Leave the Cloud Box running. If the user pauses for a while, you can stop it and start it again later: it keeps its state, ID, and credential. Delete it only when the user says they are done.
+2. Call the backend at its public address. When a person drives the test, give them the backend's public address and the Cloud Box's `console_url` (to see the resources).
+3. Leave the Cloud Box running until the testing is done. During a long pause, you can stop it and start it again later: it keeps its state, ID, and credential. When a person drives the test, delete the Cloud Box only when they say they are done.
 
 ### 2. Automated backend test
 
@@ -100,13 +100,13 @@ A test suite calls the backend's API.
 - Start from a Snapshot that holds the infrastructure and the seed data, so each run starts from the same state. Tests that change data then cannot affect the next run.
 - Parallel runs, such as CI shards, each need their own Cloud Box, and each counts against the workspace's quota. Within one run, keep tests apart with unique resource names or key prefixes.
 
-### 3. Manual frontend test
+### 3. Interactive frontend test
 
-The user runs the frontend's dev server locally and uses it in their browser.
+The frontend's dev server runs locally, and a person, or you, uses it in a browser.
 
 - Set up the Cloud Box and the backend as in scenario 1.
 - Set the frontend's API base URL to the backend's public address. If the dev server can forward API calls (a proxy or rewrite), use that: the browser then talks to one origin, so there is no CORS setup and the backend's cookies are kept. Otherwise the backend's CORS settings must allow the dev server's origin.
-- Leave the Cloud Box running until the user is done, as in scenario 1.
+- Leave the Cloud Box running until the testing is done, as in scenario 1.
 
 ### 4. Automated frontend test
 
