@@ -132,7 +132,7 @@ cb -X DELETE "$API/v1/cloudbox/$BOX_ID" && echo deleted   # works in any status
 
 ## Deploy and test an application
 
-To deploy infrastructure and/or an application to a Cloud Box, or to test an application against one, read [references/deploy.md](references/deploy.md). It covers what differs from AWS when you deploy infrastructure and a backend, and Cloud Boxes for interactive tests, automated tests, and hosted frontend previews.
+To deploy infrastructure and/or an application to a Cloud Box, or to test an application against one, read [references/deploy.md](references/deploy.md). It covers what differs from AWS when you deploy infrastructure and a backend, with example scenarios: interactive and automated backend and frontend tests, and hosted frontend previews.
 
 ## More
 

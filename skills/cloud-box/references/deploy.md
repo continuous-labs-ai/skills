@@ -22,25 +22,19 @@ The backend runs in the Cloud Box, on the infrastructure above, deployed as it w
 - `metadata` that says what a Cloud Box is for, such as `{"purpose": "e2e", "commit": "<sha>"}`, lets you, later jobs, and people in the workspace find it and see why it exists.
 - Keep the user's real AWS profile out of the shell and the test process.
 
-What you test decides what calls the public address. How you test decides how long the Cloud Box lives.
+### Example scenarios
 
-| What you test | Interactive (a person or you) | Automated (a test suite) |
-| --- | --- | --- |
-| The backend's API | Call the public address | The suite's base URL is the public address |
-| A frontend on a local dev server | The dev server's API base URL is the public address; use the frontend in a browser | A browser suite drives that dev server |
-| A frontend in a hosted preview | See [Hosted frontend previews](#hosted-frontend-previews) | |
+These are examples, not a fixed list: adapt or combine them to fit the task. They differ in what calls the backend's public address (the backend's own API, or a frontend), who drives the test (a person, you, or a test suite), and so how long the Cloud Box lives.
 
-### Interactive tests
+**Interactive backend test.** You, or a person, call the backend's API at its public address step by step and check the results. The Cloud Box lives until the testing is done. When you drive, delete it when you are done. When a person drives, give them the public address and the Cloud Box's `console_url`, and delete the Cloud Box only when they say they are done. During a long pause you can stop the Cloud Box and start it later: it keeps its state, ID, and credential.
 
-The Cloud Box lives until the testing is done. When you drive the test yourself, delete the Cloud Box when you are done. When a person drives it, give them the public address (or the local frontend's URL) and the Cloud Box's `console_url`, and delete the Cloud Box only when they say they are done. During a long pause you can stop the Cloud Box and start it later: it keeps its state, ID, and credential.
+**Automated backend test.** A test suite calls the backend at its public address. Create a Cloud Box per run from a Snapshot with the infrastructure and any seed data, so every run starts from the same state, and delete it afterwards, also when tests fail. Parallel runs, such as CI shards, each need their own. To save time across shards, one job can deploy the backend and save the Cloud Box as a Snapshot for each shard to start from; each copy has its own public address.
 
-### Automated tests
+**Interactive frontend test.** The frontend's dev server runs locally with the backend's public address as its API base URL, and you, or a person, use the frontend in a browser. The Cloud Box lives as in the interactive backend test; a person also gets the local frontend's URL.
 
-Create a Cloud Box per run from a Snapshot with the infrastructure and any seed data, so every run starts from the same state, and delete it afterwards, also when tests fail. Parallel runs, such as CI shards, each need their own. To save time across shards, one job can deploy the backend and save the Cloud Box as a Snapshot for each shard to start from; each copy has its own public address.
+**Automated frontend test.** A browser test suite drives a local dev server that uses the backend's public address. The Cloud Box lives as in the automated backend test.
 
-### Hosted frontend previews
-
-A branch, with or without a pull request, can get a hosted frontend preview, such as a Vercel preview deployment, with its own Cloud Box for the backend.
+**Hosted frontend preview.** A branch, with or without a pull request, gets a hosted frontend preview, such as a Vercel preview deployment, with its own Cloud Box for the backend that lives as long as the preview is needed.
 
 - Find the branch's Cloud Box by metadata, and create one only if none exists: `cb -G "$API/v1/cloudbox" --data-urlencode "metadata=$(jq -cn --arg b "$BRANCH" '{purpose: "preview", branch: $b}')"`. Two preview jobs for one branch running at once can create two.
 - Deploy the preview with the backend's public address as its API base URL, such as `vercel deploy --build-env "API_URL=$BACKEND_URL" --env "API_URL=$BACKEND_URL"`. A backend-only change needs no new preview deploy: the public address stays the same.
