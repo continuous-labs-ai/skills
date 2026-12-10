@@ -48,13 +48,15 @@ Deploy infrastructure to a Cloud Box with the same tool and code that deploys it
 
 With the infrastructure in place, run and test the application against the Cloud Box. How depends on the scenario. Pick it by two things: where the backend runs, and who drives the test. A person tests by hand; a test suite tests automatically.
 
-| Scenario | Backend runs | Frontend runs | Cloud Box lifetime |
-| --- | --- | --- | --- |
-| 1. Manual backend test | Local | None | Until the user is done |
-| 2. Automated backend test | Local or in the Cloud Box | None | One test run |
-| 3. Manual frontend test | Local or in the Cloud Box | Local | Until the user is done |
-| 4. Automated frontend test | Local or in the Cloud Box | Local, in a test browser | One test run |
-| 5. Hosted preview | In the Cloud Box | Hosted preview deployment | One pull request |
+In every scenario, the Cloud Box stands in for the AWS account the application runs against. What differs is whether the backend itself also runs in the Cloud Box.
+
+| Scenario | Backend runs | Frontend runs | The Cloud Box provides | Cloud Box lifetime |
+| --- | --- | --- | --- | --- |
+| 1. Manual backend test | Local | None | The AWS services the backend calls | Until the user is done |
+| 2. Automated backend test | Local or in the Cloud Box | None | A fresh copy of the AWS services for each run, and the backend when it runs there | One test run |
+| 3. Manual frontend test | Local or in the Cloud Box | Local | The backend's AWS services, and the backend when it runs there | Until the user is done |
+| 4. Automated frontend test | Local or in the Cloud Box | Local, in a test browser | A fresh copy of the backend's AWS services for each run, and the backend when it runs there | One test run |
+| 5. Hosted preview | In the Cloud Box | Hosted preview deployment | The pull request's backend and its AWS services | One pull request |
 
 A local backend uses the Cloud Box's AWS services. Run the backend in the Cloud Box when it needs a resource that local code cannot reach (see [What can reach what](#what-can-reach-what)), or when the test must cover the deployed configuration.
 
