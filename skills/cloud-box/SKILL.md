@@ -136,4 +136,4 @@ To deploy infrastructure and/or an application to a Cloud Box, or to test an app
 
 ## More
 
-[references/api.md](references/api.md) lists every call this skill uses, with fields, statuses, and error codes. [references/deploy.md](references/deploy.md) covers deploying and testing applications.
+[references/api.md](references/api.md) lists every call this skill uses, with fields, statuses, and error codes.
