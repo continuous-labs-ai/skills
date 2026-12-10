@@ -31,12 +31,12 @@ With the infrastructure in place, the backend always runs in the Cloud Box, as i
 | A frontend on a local dev server | [3. Interactive frontend test](#3-interactive-frontend-test) | [4. Automated frontend test](#4-automated-frontend-test) |
 | A frontend in a hosted preview, such as a Vercel preview deployment | [5. Hosted frontend preview](#5-hosted-frontend-preview) | |
 
-A Cloud Box for an interactive test lives until the testing is done. One for an automated test lives for one test run. One for a hosted frontend preview lives as long as its pull request.
+A Cloud Box for an interactive test lives until the testing is done. One for an automated test lives for one test run. One for a hosted frontend preview lives as long as the preview is needed.
 
 ### Rules for every scenario
 
 - Start from a Snapshot that already holds the infrastructure (see [Deploy infrastructure](#deploy-infrastructure)), when one exists for the current infrastructure code. Otherwise start from the `aws` catalog Snapshot and apply the infrastructure.
-- Give each Cloud Box `metadata` that says what it is for, such as `{"purpose": "e2e", "commit": "<sha>"}`, or `{"purpose": "preview", "pr": 123}`. The metadata lets you or a later job find the Cloud Box, and lets people in the workspace see why it exists.
+- Give each Cloud Box `metadata` that says what it is for, such as `{"purpose": "e2e", "commit": "<sha>"}`, or `{"purpose": "preview", "branch": "<name>"}`. The metadata lets you or a later job find the Cloud Box, and lets people in the workspace see why it exists.
 - Keep the user's real AWS profile out of the shell and the test process.
 - A value the backend hands to a client outside the Cloud Box, such as a presigned S3 URL, must use an address that client can reach.
 - Never give Cloud Box credentials to code that runs in a browser.
@@ -99,11 +99,9 @@ A browser test suite drives the local frontend.
 
 ### 5. Hosted frontend preview
 
-Each pull request gets a hosted preview deployment of the frontend, such as a Vercel preview deployment, and its own Cloud Box that runs the backend. Reviewers open the preview URL and use the frontend against that backend. The steps below use Vercel as the example; other hosts work the same way.
+A branch gets a hosted preview deployment of the frontend, such as a Vercel preview deployment, and its own Cloud Box that runs the backend. People open the preview URL and use the frontend against that backend. A preview is useful before a pull request exists, and a pull request is a common place to make one. The steps below use Vercel as the example; other hosts work the same way. Run them from a local shell or from a CI workflow, such as on each push to the branch.
 
-Run these steps in the pull request's CI workflow:
-
-1. When the pull request opens or changes, look for its Cloud Box by metadata: `cb -G "$API/v1/cloudbox" --data-urlencode "metadata=$(jq -cn --argjson pr "$PR" '{purpose: "preview", pr: $pr}')"`. Create one only when none exists. Run the preview jobs of one pull request one at a time, so two jobs do not create two Cloud Boxes.
+1. Look for the branch's Cloud Box by metadata: `cb -G "$API/v1/cloudbox" --data-urlencode "metadata=$(jq -cn --arg b "$BRANCH" '{purpose: "preview", branch: $b}')"`. Create one only when none exists. Run the preview jobs of one branch one at a time, so two jobs do not create two Cloud Boxes.
 2. [Run the backend in the Cloud Box](#run-the-backend-in-the-cloud-box), and read its public address.
 3. Deploy the frontend preview with the backend's public address in the variable the frontend reads for its API base URL. A Vercel build inlines some variables, such as Next.js `NEXT_PUBLIC_*` ones, at build time, and server code reads others at run time, so pass the address both ways:
 
@@ -114,8 +112,8 @@ Run these steps in the pull request's CI workflow:
 
    The command prints the preview URL.
 4. Prefer to forward API calls through the frontend's own server, such as with Next.js rewrites to `API_URL`. The browser then talks only to the preview's origin, so the backend needs no CORS setup for preview URLs, and its cookies are kept. Otherwise, the backend's CORS settings must allow the preview's origin.
-5. Post the preview URL and the Cloud Box's `console_url` on the pull request.
-6. When the pull request closes or merges, delete its Cloud Box. Also delete preview Cloud Boxes whose pull requests are closed, in case a close event was missed.
+5. Share the preview URL and the Cloud Box's `console_url`, such as in a comment on the pull request when there is one.
+6. When the preview is no longer needed, such as when its pull request closes or its branch is deleted, delete its Cloud Box. A CI workflow should also delete preview Cloud Boxes whose branches are gone, in case an event was missed.
 
 - A backend-only change needs only step 2: the preview keeps the same public address, so it does not need a new deploy.
 - If the frontend's server code calls AWS itself, pass the variables of `connection.env` with `--env` as well. They are a secret of that Cloud Box only, and they stop working when it is deleted. Never pass them with `--build-env` under a name that the build inlines into browser code.
