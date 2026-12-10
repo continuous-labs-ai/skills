@@ -17,7 +17,7 @@ Read this when a task deploys infrastructure or an application to a Cloud Box, o
 | Local code | AWS APIs (S3, SQS, DynamoDB, ECR, and others) | `use_box`, then the AWS CLI or SDK with `AWS_ENDPOINT_URL`. |
 | Local code or a browser | An internet-facing load balancer in the Cloud Box | Its public address (below). |
 | Compute in the Cloud Box | AWS APIs and other resources in its VPC | As in AWS: AWS hostnames and the endpoints the AWS API reports. |
-| Local code | A resource with no public address, such as a private database | Not reachable. Run the backend that uses it in the Cloud Box, or run that dependency locally. |
+| Local code | A resource with no public address, such as a private database | Not reachable. Code that uses it runs in the Cloud Box. |
 
 A Cloud Box can have many public addresses, one for each internet-facing resource. A browser reaches a backend in the Cloud Box only through one of them, such as the public address of the backend's internet-facing load balancer.
 
@@ -46,54 +46,47 @@ Deploy infrastructure to a Cloud Box with the same tool and code that deploys it
 
 ## Deploy and test an application
 
-With the infrastructure in place, run and test the application against the Cloud Box. How depends on the scenario. Pick it by two things: where the backend runs, and who drives the test. A person tests by hand; a test suite tests automatically.
+With the infrastructure in place, the backend runs in the Cloud Box, as it would in an AWS account, and the test drives it from outside. Pick the scenario by who drives the test and where the frontend runs. A person tests by hand; a test suite tests automatically.
 
-In every scenario, the Cloud Box stands in for the AWS account the application runs against. What differs is whether the backend itself also runs in the Cloud Box.
-
-| Scenario | Backend runs | Frontend runs | The Cloud Box provides | Cloud Box lifetime |
-| --- | --- | --- | --- | --- |
-| 1. Manual backend test | Local | None | The AWS services the backend calls | Until the user is done |
-| 2. Automated backend test | Local or in the Cloud Box | None | A fresh copy of the AWS services for each run, and the backend when it runs there | One test run |
-| 3. Manual frontend test | Local or in the Cloud Box | Local | The backend's AWS services, and the backend when it runs there | Until the user is done |
-| 4. Automated frontend test | Local or in the Cloud Box | Local, in a test browser | A fresh copy of the backend's AWS services for each run, and the backend when it runs there | One test run |
-| 5. Hosted preview | In the Cloud Box | Hosted preview deployment | The pull request's backend and its AWS services | One pull request |
-
-A local backend uses the Cloud Box's AWS services. Run the backend in the Cloud Box when it needs a resource that local code cannot reach (see [What can reach what](#what-can-reach-what)), or when the test must cover the deployed configuration.
+| Scenario | Driven by | Frontend runs | Cloud Box lifetime |
+| --- | --- | --- | --- |
+| 1. Manual backend test | The user, calling the backend's API | None | Until the user is done |
+| 2. Automated backend test | A test suite, calling the backend's API | None | One test run |
+| 3. Manual frontend test | The user, in a browser | Local | Until the user is done |
+| 4. Automated frontend test | A test suite, in a test browser | Local | One test run |
+| 5. Hosted preview | Reviewers, in a browser | Hosted preview deployment | One pull request |
 
 ### Rules for every scenario
 
 - Start from a Snapshot that already holds the infrastructure (see [Deploy infrastructure](#deploy-infrastructure)), when one exists for the current infrastructure code. Otherwise start from the `aws` catalog Snapshot and apply the infrastructure.
 - Give each Cloud Box `metadata` that says what it is for, such as `{"purpose": "e2e", "commit": "<sha>"}`, or `{"purpose": "preview", "pr": 123}`. The metadata lets you or a later job find the Cloud Box, and lets people in the workspace see why it exists.
-- Connect the application through the environment variables in `connection.env`, never through values copied into code or committed files.
-- Keep the user's real AWS profile out of the shell, the test process, and the application's environment.
+- Keep the user's real AWS profile out of the shell and the test process.
 - A value the backend hands to a client outside the Cloud Box, such as a presigned S3 URL, must use an address that client can reach.
+- Never give Cloud Box credentials to code that runs in a browser.
 
 ### Run the backend in the Cloud Box
 
-The scenarios below that run the backend in the Cloud Box deploy it this way, behind an internet-facing load balancer:
+Every scenario deploys the backend this way, behind an internet-facing load balancer. Repeat it after each backend change.
 
-1. Build the backend's image, push it to the Cloud Box's ECR, and deploy it, for example with `aws ecs update-service --force-new-deployment` or `aws lambda update-function-code`.
+1. Run `use_box "$BOX_ID"`. Build the backend's image, push it to the Cloud Box's ECR, and deploy it, for example with `aws ecs update-service --force-new-deployment` or `aws lambda update-function-code`.
 2. Wait for the service to be healthy: for ECS, `aws ecs wait services-stable`; for a load balancer, `describe-target-health` until the targets are `healthy`.
 3. Read the backend load balancer's public address (see [Find a public address](#find-a-public-address)). Clients outside the Cloud Box call the backend there.
 
-When something fails, read the backend's logs in CloudWatch Logs in the Cloud Box before you delete it.
+When something fails, read the backend's logs in CloudWatch Logs in the Cloud Box. A test or setup step may also seed or inspect data through the AWS APIs, after `use_box`.
 
 ### 1. Manual backend test
 
-The user runs the backend locally and tries it by hand against the Cloud Box's AWS services.
+The user tries the backend's API by hand.
 
-1. Create a Cloud Box and deploy the infrastructure, or start from a Snapshot that holds it.
-2. Write the Cloud Box's settings to an env file that the backend's own start command loads, mode 600, and add it to `.gitignore`. Use the `AWS_*` keys of `connection.env`, and pass the endpoint to any SDK client the code builds itself.
-3. Tell the user the Cloud Box ID, its `console_url` (to see the resources), and how to start the backend with the file.
-4. Leave the Cloud Box running. If the user pauses for a while, you can stop it and start it again later: it keeps its state, ID, and credential. Delete it, and the env file, only when the user says they are done.
+1. Create a Cloud Box from a Snapshot that holds the infrastructure, and [run the backend in it](#run-the-backend-in-the-cloud-box).
+2. Tell the user the Cloud Box ID, the backend's public address, and the Cloud Box's `console_url` (to see the resources).
+3. Leave the Cloud Box running. If the user pauses for a while, you can stop it and start it again later: it keeps its state, ID, and credential. Delete it only when the user says they are done.
 
 ### 2. Automated backend test
 
-A test suite exercises the backend against the Cloud Box.
+A test suite calls the backend's API.
 
-- **Backend local**: the suite runs the backend locally, or calls its code directly. Pass `connection.env` to the test process's environment. Do not write it to a file the suite does not delete.
-- **Backend in the Cloud Box**: [run it in the Cloud Box](#run-the-backend-in-the-cloud-box), and give its public address to the suite as its base URL.
-- Create the Cloud Box in the suite's setup and delete it in its teardown. In a shell script, use `trap 'cb -X DELETE "$API/v1/cloudbox/$BOX_ID"' EXIT` right after the create succeeds. In a test framework, use its global setup and teardown hooks.
+- Create the Cloud Box in the suite's setup, [run the backend in it](#run-the-backend-in-the-cloud-box), and give its public address to the suite as its base URL. Delete the Cloud Box in the suite's teardown. In a shell script, use `trap 'cb -X DELETE "$API/v1/cloudbox/$BOX_ID"' EXIT` right after the create succeeds. In a test framework, use its global setup and teardown hooks.
 - Start from a Snapshot that holds the infrastructure and the seed data, so each run starts from the same state. Tests that change data then cannot affect the next run.
 - Parallel runs, such as CI shards, each need their own Cloud Box, and each counts against the workspace's quota. Within one run, keep tests apart with unique resource names or key prefixes.
 
@@ -101,18 +94,17 @@ A test suite exercises the backend against the Cloud Box.
 
 The user runs the frontend's dev server locally and uses it in their browser.
 
-- **Backend local**: run the backend as in scenario 1, and point the frontend at it as usual.
-- **Backend in the Cloud Box**: [run it in the Cloud Box](#run-the-backend-in-the-cloud-box). Set the frontend's API base URL to the backend's public address. If the dev server can forward API calls (a proxy or rewrite), use that: the browser then talks to one origin, so there is no CORS setup and the backend's cookies are kept. Otherwise the backend's CORS settings must allow the dev server's origin.
-- Never give Cloud Box credentials to code that runs in the browser. Only the backend holds them.
+- Set up the Cloud Box and the backend as in scenario 1.
+- Set the frontend's API base URL to the backend's public address. If the dev server can forward API calls (a proxy or rewrite), use that: the browser then talks to one origin, so there is no CORS setup and the backend's cookies are kept. Otherwise the backend's CORS settings must allow the dev server's origin.
 - Leave the Cloud Box running until the user is done, as in scenario 1.
 
 ### 4. Automated frontend test
 
 A browser test suite drives the local frontend.
 
-- Set up the backend as in scenario 3, but create the Cloud Box in the suite's global setup and delete it in its global teardown, as in scenario 2.
-- Pass the backend's address to the frontend's build or dev server before it starts, through the variable it reads.
-- For a backend in the Cloud Box, wait for its public address to answer the backend's health check before the first test.
+- Set up the Cloud Box and the backend as in scenario 2: create it in the suite's global setup and delete it in its global teardown.
+- Pass the backend's public address to the frontend's build or dev server before it starts, through the variable it reads.
+- Wait for the public address to answer the backend's health check before the first test.
 - Parallel runs each need their own Cloud Box and their own dev server port.
 
 ### 5. Hosted preview
@@ -125,5 +117,5 @@ Each pull request gets a hosted frontend preview deployment and a Cloud Box that
 4. Post the preview URL and the Cloud Box's `console_url` on the pull request.
 5. When the pull request closes or merges, delete its Cloud Box. Also delete preview Cloud Boxes whose pull requests are closed, in case a close event was missed.
 
-- If the frontend also has server code that calls AWS, set `AWS_ENDPOINT_URL` and the Cloud Box's keys as preview-only environment variables. They are a secret of that Cloud Box only, and they stop working when it is deleted.
+- If the frontend also has server code that calls AWS, set the variables of `connection.env` as preview-only environment variables. They are a secret of that Cloud Box only, and they stop working when it is deleted.
 - Keep the number of open previews within the workspace's quota. When create returns 429 `box_quota_exceeded`, tell the pull request's author, and do not delete another pull request's Cloud Box to make room.
