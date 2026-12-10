@@ -44,7 +44,6 @@ A Cloud Box for an interactive test lives until the testing is done. One for an 
 - Give each Cloud Box `metadata` that says what it is for, such as `{"purpose": "e2e", "commit": "<sha>"}`, or `{"purpose": "preview", "branch": "<name>"}`. The metadata lets you or a later job find the Cloud Box, and lets people in the workspace see why it exists.
 - Keep the user's real AWS profile out of the shell and the test process.
 - A value the backend hands to a client outside the Cloud Box, such as a presigned S3 URL, must use an address that client can reach.
-- Never give Cloud Box credentials to code that runs in a browser.
 
 ### Run the backend in the Cloud Box
 
