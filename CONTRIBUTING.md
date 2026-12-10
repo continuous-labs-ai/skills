@@ -15,3 +15,4 @@ Keep `name`, `version`, and `description` the same in every manifest, and raise 
 uvx --from skills-ref==0.1.1 agentskills validate skills/cloud-box
 claude plugin validate .
 ```
+
