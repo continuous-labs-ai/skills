@@ -16,20 +16,23 @@ A Cloud Box is an emulated cloud platform. An `aws` Cloud Box emulates an AWS ac
 ```bash
 API="${CONTINUOUS_API_URL:-https://api.continuouslabs.ai}"
 cb() { curl -sS --fail-with-body -H "Authorization: Bearer $CONTINUOUS_API_KEY" -H 'Content-Type: application/json' "$@"; }
-RUN_ID="run-$(date +%s)-$RANDOM"   # tags everything this task creates; keep it for the whole task
+CB_DIR="${TMPDIR:-/tmp}/cloudbox-$(id -u)"; mkdir -p -m 700 "$CB_DIR"   # saved Cloud Box settings, one file per Cloud Box
 use_box() {  # usage: use_box BOX_ID; points AWS tools in this shell at the Cloud Box
-  local conn; conn=$(cb "$API/v1/cloudbox/$1" | jq -c .connection) || return 1
+  local env_file="$CB_DIR/$1.env" conn
   unset AWS_PROFILE AWS_SESSION_TOKEN AWS_SECURITY_TOKEN AWS_DEFAULT_PROFILE
+  if [ -s "$env_file" ]; then . "$env_file"; return; fi
+  conn=$(cb "$API/v1/cloudbox/$1" | jq -c .connection) || return 1
   eval "$(jq -r '.env | to_entries[] | select(.key | test("^AWS_[A-Z0-9_]+$")) | "export \(.key)=\(.value | @sh)"' <<<"$conn")"
   [ "$(aws --endpoint-url "$AWS_ENDPOINT_URL" sts get-caller-identity --query Account --output text)" = "$(jq -r .account_id <<<"$conn")" ] \
     || { echo "NOT the Cloud Box account: stop" >&2; return 1; }
+  (umask 077; jq -r '.env | to_entries[] | select(.key | test("^AWS_[A-Z0-9_]+$")) | "export \(.key)=\(.value | @sh)"' <<<"$conn" >"$env_file")
 }
 ```
 
 - The API key resolves to one workspace, so no workspace header is needed. Never print it, log it, or write it to a file. If `CONTINUOUS_API_KEY` is not set, stop and ask the user to create a key in [the Continuous app](https://app.continuouslabs.ai) under **Settings**, then **API keys**, and set it in the environment. Do not ask them to paste it. See [Authentication](https://docs.continuouslabs.ai/api-reference/authentication).
 - `cb` exits non-zero on an HTTP error and prints the `application/problem+json` body: `{"code": "...", "detail": "..."}`. Check every call. Use the stable `code` in your logic, and show `detail` to the user. See [Errors](https://docs.continuouslabs.ai/api-reference/errors).
 - Build request bodies with `jq -n --arg`, never by pasting values into JSON strings.
-- Shell state may not survive between your tool calls. Start each command with this block (set `RUN_ID` back to its first value), and write down the IDs you create (Cloud Boxes and Snapshots) as you go, so you can always clean them up.
+- Shell state may not survive between your tool calls. Start each command with this block, and write down the IDs you create (Cloud Boxes and Snapshots) as you go, so you can always clean them up.
 
 ## Pick a Snapshot
 
@@ -53,9 +56,9 @@ If nothing matches, tell the user. Do not fall back to another Snapshot unless t
 ## Create a Cloud Box
 
 ```bash
-CREATE_KEY="$RUN_ID-create"   # reuse this exact key if you retry this create
+CREATE_KEY="create-$(date +%s)-$RANDOM"   # make it once; write it down until the create succeeds
 BOX_ID=$(cb -X POST "$API/v1/cloudbox" -H "Idempotency-Key: $CREATE_KEY" \
-  -d "$(jq -n --arg s "$SNAPSHOT_ID" --arg r "$RUN_ID" '{snapshot_id: $s, name: $r, size: "small", metadata: {run: $r}}')" \
+  -d "$(jq -n --arg s "$SNAPSHOT_ID" '{snapshot_id: $s, size: "small"}')" \
   | jq -er .cloudbox.id)
 for i in $(seq 90); do
   STATUS=$(cb "$API/v1/cloudbox/$BOX_ID" | jq -r .status)
@@ -66,14 +69,14 @@ done
 ```
 
 - `snapshot_id` is required. `size` is `small`, `medium`, or `large` (default `large`); start with `small` unless the work needs more. `name` and `metadata` are optional.
-- A retry with the same `Idempotency-Key` returns the same Cloud Box instead of a second one.
+- A retry with the same `Idempotency-Key` returns the same Cloud Box instead of a second one. If the create fails or you lose its response, retry with the same key to get the ID.
 - The create response also holds the credential. Read only the ID from it, as above.
 - A Cloud Box usually runs within seconds. If it is not `running` after about 3 minutes, or it is `stopped`, report `error.code` and delete it.
 - Running Cloud Boxes count against the workspace's quota, which other people share. Create only the Cloud Boxes the task needs, and never create them just to probe a limit. When the quota is full, create answers 429 `box_quota_exceeded`, whose `detail` names the limit and current usage: tell the user, and do not delete Cloud Boxes you did not create to make room. See [Quotas and limits](https://docs.continuouslabs.ai/api-reference/quotas).
 
 ## Use the Cloud Box
 
-`GET /v1/cloudbox/{id}` returns `connection.env`: the environment variables that point AWS tools at this Cloud Box. `use_box` (from Setup) clears AWS settings already in the shell, exports these, and confirms you are in the Cloud Box's account. Run it before any AWS command, in the same shell:
+`GET /v1/cloudbox/{id}` returns `connection.env`: the environment variables that point AWS tools at this Cloud Box. `use_box` (from Setup) clears AWS settings already in the shell, exports these, and confirms you are in the Cloud Box's account. It saves them to a file in `CB_DIR` that only you can read, so later calls load them from there. Run it before any AWS command, in the same shell:
 
 ```bash
 use_box "$BOX_ID" && aws --endpoint-url "$AWS_ENDPOINT_URL" s3 ls
@@ -85,12 +88,18 @@ use_box "$BOX_ID" && aws --endpoint-url "$AWS_ENDPOINT_URL" s3 ls
 - The Cloud Box starts with `iam_enforcement` `enforce`: it refuses calls its caller's IAM policies do not allow, as AWS does.
 - To call AWS's own hostnames (for example an API Gateway `execute-api` URL), use `connection.proxy` for that one command only. See [references/api.md](references/api.md).
 
+### Work with what is in the Cloud Box
+
+- A Cloud Box behaves like an AWS account, so inspect it the way you would inspect an account: list and describe its resources with the AWS CLI.
+- Reach public resources from outside at the addresses the AWS API reports for them, such as an internet-facing load balancer's `DNSName` or a public EKS cluster's endpoint.
+
 ## Save a Snapshot
 
 Save a running Cloud Box so later Cloud Boxes can start from its state. Tag the Snapshot with metadata you will look it up by later, such as the commit it was built from:
 
 ```bash
-SAVED_SNAPSHOT_ID=$(cb -X POST "$API/v1/cloudbox/$BOX_ID/snapshot" -H "Idempotency-Key: $RUN_ID-save" \
+SAVE_KEY="save-$(date +%s)-$RANDOM"   # one per save; reuse it only to retry this save
+SAVED_SNAPSHOT_ID=$(cb -X POST "$API/v1/cloudbox/$BOX_ID/snapshot" -H "Idempotency-Key: $SAVE_KEY" \
   -d "$(jq -n --arg c "$COMMIT_SHA" '{name: "build-\($c)", metadata: {commit: $c}}')" | jq -er .id)
 for i in $(seq 90); do
   SNAP_STATUS=$(cb "$API/v1/cloudbox-snapshots/$SAVED_SNAPSHOT_ID" | jq -r .status)
@@ -111,7 +120,7 @@ cb -X DELETE "$API/v1/cloudbox/$BOX_ID" && echo deleted   # works in any status
 
 - A delete that succeeds returns 204 with no body, and `cb` exits 0. That is the confirmation: you do not need to read the Cloud Box or Snapshot again.
 
-- Delete Cloud Boxes and Snapshots by the IDs you created. If you lost an ID, find your Cloud Boxes by your run tag: `cb -G "$API/v1/cloudbox" --data-urlencode "metadata={\"run\":\"$RUN_ID\"}"`.
+- Delete Cloud Boxes and Snapshots by the IDs you created.
 - Deleting a Cloud Box keeps its Snapshots. Delete a Snapshot only when it is one you saved and the user does not want to keep it: `cb -X DELETE "$API/v1/cloudbox-snapshots/$SAVED_SNAPSHOT_ID"`.
 - Deleting a Snapshot returns 409 `cloudbox_snapshot_in_use` while any Cloud Box started from it exists. Catalog Snapshots cannot be deleted (403).
 - Never delete Cloud Boxes or Snapshots you did not create unless the user asks.
