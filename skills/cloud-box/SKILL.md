@@ -17,7 +17,7 @@ A Cloud Box is an emulated cloud platform. An `aws` Cloud Box emulates an AWS ac
 API="${CONTINUOUS_API_URL:-https://api.continuouslabs.ai}"
 cb() { curl -sS --fail-with-body -H "Authorization: Bearer $CONTINUOUS_API_KEY" -H 'Content-Type: application/json' "$@"; }
 RUN_ID="run-$(date +%s)-$RANDOM"   # tags everything this task creates; keep it for the whole task
-CB_DIR="${TMPDIR:-/tmp}/cloudbox-$RUN_ID"; mkdir -p -m 700 "$CB_DIR"   # private to this task
+CB_DIR="${TMPDIR:-/tmp}/cloudbox-$(id -u)"; mkdir -p -m 700 "$CB_DIR"   # saved Cloud Box settings, one file per Cloud Box
 use_box() {  # usage: use_box BOX_ID; points AWS tools in this shell at the Cloud Box
   local env_file="$CB_DIR/$1.env" conn
   unset AWS_PROFILE AWS_SESSION_TOKEN AWS_SECURITY_TOKEN AWS_DEFAULT_PROFILE
