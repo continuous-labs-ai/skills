@@ -17,7 +17,7 @@ A Cloud Box is an emulated cloud platform. An `aws` Cloud Box emulates an AWS ac
 API="${CONTINUOUS_API_URL:-https://api.continuouslabs.ai}"
 cb() { curl -sS --fail-with-body -H "Authorization: Bearer $CONTINUOUS_API_KEY" -H 'Content-Type: application/json' "$@"; }
 RUN_ID="run-$(date +%s)-$RANDOM"   # tags everything this task creates; keep it for the whole task
-CB_DIR="$(mktemp -d)"              # private to this task; keep it for the whole task
+CB_DIR="${TMPDIR:-/tmp}/cloudbox-$RUN_ID"; mkdir -p -m 700 "$CB_DIR"   # private to this task
 use_box() {  # usage: use_box BOX_ID; points AWS tools in this shell at the Cloud Box
   local env_file="$CB_DIR/$1.env" conn
   unset AWS_PROFILE AWS_SESSION_TOKEN AWS_SECURITY_TOKEN AWS_DEFAULT_PROFILE
@@ -33,7 +33,7 @@ use_box() {  # usage: use_box BOX_ID; points AWS tools in this shell at the Clou
 - The API key resolves to one workspace, so no workspace header is needed. Never print it, log it, or write it to a file. If `CONTINUOUS_API_KEY` is not set, stop and ask the user to create a key in [the Continuous app](https://app.continuouslabs.ai) under **Settings**, then **API keys**, and set it in the environment. Do not ask them to paste it. See [Authentication](https://docs.continuouslabs.ai/api-reference/authentication).
 - `cb` exits non-zero on an HTTP error and prints the `application/problem+json` body: `{"code": "...", "detail": "..."}`. Check every call. Use the stable `code` in your logic, and show `detail` to the user. See [Errors](https://docs.continuouslabs.ai/api-reference/errors).
 - Build request bodies with `jq -n --arg`, never by pasting values into JSON strings.
-- Shell state may not survive between your tool calls. Start each command with this block (set `RUN_ID` and `CB_DIR` back to their first values), and write down the IDs you create (Cloud Boxes and Snapshots) as you go, so you can always clean them up.
+- Shell state may not survive between your tool calls. Start each command with this block (set `RUN_ID` back to its first value), and write down the IDs you create (Cloud Boxes and Snapshots) as you go, so you can always clean them up.
 
 ## Pick a Snapshot
 
