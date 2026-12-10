@@ -66,5 +66,5 @@ Use the stable `code` in programs and show `detail` to people. The [Errors](http
 | 409 | `cloudbox_snapshot_in_use` | Delete a Snapshot that Cloud Boxes started from. Delete them first. |
 | 409 | `idempotency_conflict` | A create reuses an `Idempotency-Key` with a different request. |
 | 422 | `validation` | The request violates the schema, for example an unknown `size`. |
-| 429 | `box_quota_exceeded` | Create finds the workspace at its limit of running Boxes. `detail` names the limit and usage ([Quotas and limits](https://docs.continuouslabs.ai/api-reference/quotas)). |
+| 429 | `box_quota_exceeded` | Create finds the workspace at its limit of running Cloud Boxes. `detail` names the limit and usage ([Quotas and limits](https://docs.continuouslabs.ai/api-reference/quotas)). |
 | 503 | `internal_unavailable`, `auth_provider_unavailable` | A dependency is unavailable. Retry, with the same `Idempotency-Key` for a create. |
