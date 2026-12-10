@@ -39,4 +39,4 @@ These are examples, not a fixed list: adapt or combine them to fit the task. The
 - Find the branch's Cloud Box by metadata, and create one only if none exists: `cb -G "$API/v1/cloudbox" --data-urlencode "metadata=$(jq -cn --arg b "$BRANCH" '{purpose: "preview", branch: $b}')"`. Two preview jobs for one branch running at once can create two.
 - Deploy the preview with the backend's public address as its API base URL, such as `vercel deploy --build-env "API_URL=$BACKEND_URL" --env "API_URL=$BACKEND_URL"`. A backend-only change, deployed to the same Cloud Box, needs no new preview deploy: the public address stays the same.
 - If the frontend's server code calls AWS itself, pass it the `connection.env` variables too.
-- Share the preview URL with the Cloud Box's `console_url`, and delete the Cloud Box when the preview is no longer needed.
+- Share the preview URL, optionally with the Cloud Box's `console_url` so reviewers can look at the backend's AWS resources, and delete the Cloud Box when the preview is no longer needed.
