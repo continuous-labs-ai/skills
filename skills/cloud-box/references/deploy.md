@@ -116,4 +116,4 @@ A branch gets a hosted preview deployment of the frontend, such as a Vercel prev
 6. When the preview is no longer needed, such as when its pull request closes or its branch is deleted, delete its Cloud Box. A CI workflow should also delete preview Cloud Boxes whose branches are gone, in case an event was missed.
 
 - A backend-only change needs only step 2: the preview keeps the same public address, so it does not need a new deploy.
-- If the frontend's server code calls AWS itself, pass the variables of `connection.env` with `--env` as well. They are a secret of that Cloud Box only, and they stop working when it is deleted. Never pass them with `--build-env` under a name that the build inlines into browser code.
+- If the frontend's server code calls AWS itself, pass the variables of `connection.env` with `--env` as well. They are a secret of that Cloud Box only, and they stop working when it is deleted.
