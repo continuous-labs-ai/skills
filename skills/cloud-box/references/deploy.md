@@ -34,7 +34,7 @@ These are examples, not a fixed list: adapt or combine them to fit the task. The
 
 **Automated frontend test.** A browser test suite drives a local dev server that uses the backend's public address. The Cloud Box lives as in the automated backend test.
 
-**Hosted frontend preview.** A branch, with or without a pull request, gets a hosted frontend preview, such as a Vercel preview deployment, with its own Cloud Box for the backend that lives as long as the preview is needed.
+**Hosted frontend preview.** Any branch, including a local one that is not pushed, gets a hosted frontend preview, such as a Vercel preview deployment, with its own Cloud Box for the backend that lives as long as the preview is needed.
 
 - Find the branch's Cloud Box by metadata, and create one only if none exists: `cb -G "$API/v1/cloudbox" --data-urlencode "metadata=$(jq -cn --arg b "$BRANCH" '{purpose: "preview", branch: $b}')"`. Two preview jobs for one branch running at once can create two.
 - Deploy the preview with the backend's public address as its API base URL, such as `vercel deploy --build-env "API_URL=$BACKEND_URL" --env "API_URL=$BACKEND_URL"`. A backend-only change needs no new preview deploy: the public address stays the same.
