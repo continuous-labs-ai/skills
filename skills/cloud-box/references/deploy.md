@@ -23,7 +23,13 @@ Deploy infrastructure to a Cloud Box with the same tool and code that deploys it
 
 ## Deploy and test an application
 
-In every scenario, deploy the backend to the Cloud Box, as you would deploy it to AWS, and test it from outside. Pick the scenario by what you test and how. An interactive test is driven step by step, by a person or by you; an automated test is a test suite that runs on its own.
+The application runs on the infrastructure from [Deploy infrastructure](#deploy-infrastructure). Every scenario has the same three steps:
+
+1. Get a Cloud Box that holds the infrastructure: create it from the infrastructure Snapshot you saved, or, when there is none for the current infrastructure code, from the `aws` catalog Snapshot and apply the infrastructure.
+2. Deploy the backend to it, as you would deploy it to AWS (see [Run the backend in the Cloud Box](#run-the-backend-in-the-cloud-box)).
+3. Test the backend from outside the Cloud Box.
+
+Pick the scenario by what you test and how. An interactive test is driven step by step, by a person or by you; an automated test is a test suite that runs on its own.
 
 | What you test | Interactive | Automated |
 | --- | --- | --- |
@@ -35,7 +41,6 @@ A Cloud Box for an interactive test lives until the testing is done. One for an 
 
 ### Rules for every scenario
 
-- Start from a Snapshot that already holds the infrastructure (see [Deploy infrastructure](#deploy-infrastructure)), when one exists for the current infrastructure code. Otherwise start from the `aws` catalog Snapshot and apply the infrastructure.
 - Give each Cloud Box `metadata` that says what it is for, such as `{"purpose": "e2e", "commit": "<sha>"}`, or `{"purpose": "preview", "branch": "<name>"}`. The metadata lets you or a later job find the Cloud Box, and lets people in the workspace see why it exists.
 - Keep the user's real AWS profile out of the shell and the test process.
 - A value the backend hands to a client outside the Cloud Box, such as a presigned S3 URL, must use an address that client can reach.
