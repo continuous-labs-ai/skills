@@ -68,9 +68,19 @@ A Cloud Box for testing by hand lives until the user is done. One for a test sui
 
 Every scenario deploys the backend this way, behind an internet-facing load balancer. Repeat it after each backend change.
 
-1. Run `use_box "$BOX_ID"`. Build the backend's image, push it to the Cloud Box's ECR, and deploy it, for example with `aws ecs update-service --force-new-deployment` or `aws lambda update-function-code`.
-2. Wait for the service to be healthy: for ECS, `aws ecs wait services-stable`; for a load balancer, `describe-target-health` until the targets are `healthy`.
-3. Read the backend load balancer's public address (see [Find a public address](#find-a-public-address)). Clients outside the Cloud Box call the backend there.
+1. Run `use_box "$BOX_ID"`. Build the backend's image and push it to the Cloud Box's ECR.
+2. Deploy it. On EKS, point `kubectl` at the cluster, as in AWS, and roll the new image out:
+
+   ```bash
+   aws --endpoint-url "$AWS_ENDPOINT_URL" eks update-kubeconfig --name "$CLUSTER" --kubeconfig "$CB_DIR/$BOX_ID.kubeconfig"
+   export KUBECONFIG="$CB_DIR/$BOX_ID.kubeconfig"
+   kubectl set image "deployment/$DEPLOYMENT" "$CONTAINER=$IMAGE_URI"
+   kubectl rollout status "deployment/$DEPLOYMENT"
+   ```
+
+   `kubectl` reaches the cluster from outside the Cloud Box only when the cluster's endpoint has public access, as in AWS. Use a kubeconfig file of the Cloud Box's own, so that `kubectl` never acts on a real cluster. On ECS, use `aws ecs update-service --force-new-deployment`, then `aws ecs wait services-stable`. On Lambda, use `aws lambda update-function-code`.
+3. Behind a load balancer, wait until `aws elbv2 describe-target-health` shows the targets `healthy`.
+4. Read the backend load balancer's public address (see [Find a public address](#find-a-public-address)). Clients outside the Cloud Box call the backend there.
 
 When something fails, read the backend's logs in CloudWatch Logs in the Cloud Box. A test or setup step may also seed or inspect data through the AWS APIs, after `use_box`.
 
