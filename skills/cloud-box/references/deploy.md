@@ -7,7 +7,7 @@ Read this when a task deploys infrastructure or an application to a Cloud Box, o
 - **AWS services**: what the Cloud Box emulates, such as S3, SQS, DynamoDB, RDS, ECS, and Lambda.
 - **Backend**: the application's own server code, such as an HTTP API or a worker.
 - **Frontend**: code that runs in a browser.
-- **Local**: on the user's machine or a CI runner, outside the Cloud Box.
+- **Local**: outside the Cloud Box, such as on the user's machine, a dev box, an agent sandbox, or a CI runner.
 - **In the Cloud Box**: deployed into the Cloud Box as an AWS compute resource, such as an ECS service, a Lambda function, or an EC2 instance.
 
 ## What can reach what
