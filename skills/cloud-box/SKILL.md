@@ -93,7 +93,7 @@ use_box "$BOX_ID" && aws --endpoint-url "$AWS_ENDPOINT_URL" s3 ls
 
 ## Deploy and test an application
 
-To deploy infrastructure or an application to a Cloud Box, or to test an application against one, read [references/deploy.md](references/deploy.md). It covers what local code and browsers can reach in a Cloud Box, how to deploy infrastructure and run the backend in the Cloud Box, and the Cloud Box lifetime and setup for each test scenario: interactive and automated backend tests, interactive and automated frontend tests, and hosted previews.
+To deploy infrastructure and/or an application to a Cloud Box, or to test an application against one, read [references/deploy.md](references/deploy.md). It covers what local code and browsers can reach in a Cloud Box, how to deploy infrastructure and run the backend in the Cloud Box, and the Cloud Box lifetime and setup for each test scenario: interactive and automated backend tests, interactive and automated frontend tests, and hosted previews.
 
 ## Save a Snapshot
 

@@ -1,6 +1,6 @@
 # Deploy to a Cloud Box
 
-Read this when a task deploys infrastructure or an application to a Cloud Box, or tests an application against one. It uses the Setup block, `use_box`, and the Snapshot calls from [SKILL.md](../SKILL.md).
+Read this when a task deploys infrastructure and/or an application to a Cloud Box, or tests an application against one. It uses the Setup block, `use_box`, and the Snapshot calls from [SKILL.md](../SKILL.md).
 
 ## Terms
 
