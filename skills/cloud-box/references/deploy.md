@@ -11,11 +11,11 @@ Use the same tool and code that deploy to AWS. Create a Cloud Box from the `aws`
 - **CloudFormation, SAM, and CDK**: a current CLI reads `AWS_ENDPOINT_URL`; otherwise pass `--endpoint-url "$AWS_ENDPOINT_URL"`.
 - **Container images**: push them to the Cloud Box's own ECR. Log in with `aws --endpoint-url "$AWS_ENDPOINT_URL" ecr get-login-password | docker login --username AWS --password-stdin <registry>`, where `<registry>` is the host of the repository's `repositoryUri`. Reference each image as `<repositoryUri>:<tag>`, such as tagged with its commit.
 - **Secrets**: put test values in the Cloud Box's Secrets Manager or SSM Parameter Store.
-- **Save the result** as a Snapshot with metadata that identifies the infrastructure code, such as `{"infra": "<git rev-parse HEAD:infra>"}`, and again after you load seed data if tests need it. Later Cloud Boxes start from it, so only the application needs a deploy. Find it as in [Pick a Snapshot](../SKILL.md#pick-a-snapshot).
+- **Save the result** as a Snapshot, with metadata that identifies the infrastructure code, such as `{"infra": "<git rev-parse HEAD:infra>"}`, so later Cloud Boxes can start with the infrastructure (and any seed data) in place. Find it as in [Pick a Snapshot](../SKILL.md#pick-a-snapshot).
 
 ## Deploy and test an application
 
-Every scenario has the same three steps:
+Every scenario follows the same shape:
 
 1. Get a Cloud Box with the infrastructure: from your infrastructure Snapshot, or, if there is none for the current code, from `aws` plus an apply.
 2. [Run the backend in it](#run-the-backend-in-the-cloud-box).
@@ -29,16 +29,14 @@ Pick the scenario by what you test and how. Interactive means driven step by ste
 | A frontend on a local dev server | [3](#3-interactive-frontend-test) | [4](#4-automated-frontend-test) |
 | A frontend in a hosted preview, such as Vercel | [5](#5-hosted-frontend-preview) | |
 
-Rules for every scenario:
+In every scenario:
 
-- Give each Cloud Box `metadata` that says what it is for, such as `{"purpose": "e2e", "commit": "<sha>"}`, so you, later jobs, and people in the workspace can find it and see why it exists.
+- `metadata` that says what a Cloud Box is for, such as `{"purpose": "e2e", "commit": "<sha>"}`, lets you, later jobs, and people in the workspace find it and see why it exists.
 - Keep the user's real AWS profile out of the shell and the test process.
 - A value the backend hands to an outside client, such as a presigned S3 URL, must use an address that client can reach.
-- For a frontend, prefer to forward API calls through the frontend's own server (a dev server proxy, or Next.js rewrites): the browser then talks to one origin, so the backend needs no CORS setup and keeps its cookies. Otherwise its CORS settings must allow the frontend's origin.
+- A frontend that forwards API calls through its own server (a dev server proxy, or Next.js rewrites) talks to one origin, so the backend needs no CORS setup for it. Otherwise the backend's CORS settings must allow the frontend's origin.
 
 ### Run the backend in the Cloud Box
-
-Repeat this after each backend change.
 
 1. Run `use_box "$BOX_ID"`, then build the backend's image and push it as under Container images in [Deploy infrastructure](#deploy-infrastructure). `$IMAGE_URI` is its `<repositoryUri>:<tag>`.
 2. Roll it out. On EKS, use a kubeconfig of the Cloud Box's own, so `kubectl` never acts on a real cluster (the cluster endpoint needs public access, as in AWS):
@@ -51,10 +49,10 @@ Repeat this after each backend change.
    ```
 
    On ECS: `aws ecs update-service --force-new-deployment`, then `aws ecs wait services-stable`. On Lambda: `aws lambda update-function-code`.
-3. Wait until `aws elbv2 describe-target-health` shows the targets `healthy`.
+3. Check that `aws elbv2 describe-target-health` shows the targets `healthy`.
 4. Read the backend load balancer's [public address](../SKILL.md#work-with-what-is-in-the-cloud-box).
 
-When something fails, read the backend's logs in the Cloud Box's CloudWatch Logs. Tests may seed or inspect data through the AWS APIs after `use_box`.
+The backend's logs are in the Cloud Box's CloudWatch Logs, and its data is reachable through the AWS APIs after `use_box`.
 
 ### 1. Interactive backend test
 
@@ -62,12 +60,12 @@ Call the backend's API at its public address and check the results. When a perso
 
 ### 2. Automated backend test
 
-1. In the suite's global setup, create a Cloud Box from a Snapshot with the infrastructure and seed data, so every run starts from the same state. Each parallel run, such as a CI shard, creates its own.
+1. Before the tests, create a Cloud Box from a Snapshot with the infrastructure and any seed data, so every run starts from the same state. Parallel runs, such as CI shards, each need their own.
 2. Run the backend in it, and give its public address to the suite as the base URL.
-3. Run the tests. Keep tests apart with unique resource names or key prefixes.
-4. Delete the Cloud Box in global teardown, also when tests fail. In a shell script: `trap 'cb -X DELETE "$API/v1/cloudbox/$BOX_ID"' EXIT` right after the create.
+3. Run the tests.
+4. Delete the Cloud Box afterwards, also when tests fail, such as with `trap 'cb -X DELETE "$API/v1/cloudbox/$BOX_ID"' EXIT` right after the create.
 
-To save time across shards, one job can deploy the backend and save the Cloud Box as a Snapshot; each shard then creates its Cloud Box from it and reads its own public address.
+To save time across shards, one job can deploy the backend and save the Cloud Box as a Snapshot, for each shard to start from. Each copy has its own public address.
 
 ### 3. Interactive frontend test
 
@@ -75,13 +73,13 @@ As scenario 1, with the frontend's dev server running locally against the backen
 
 ### 4. Automated frontend test
 
-As scenario 2, with a browser test suite driving a local dev server. Pass the backend's public address to the dev server before it starts, give each parallel run its own port, and wait for the backend's health check to answer before the tests run.
+As scenario 2, with a browser test suite driving a local dev server that gets the backend's public address when it starts.
 
 ### 5. Hosted frontend preview
 
-A branch, with or without a pull request, gets a hosted frontend preview and its own Cloud Box for the backend. Run these steps locally or in CI, such as on each push. Vercel is the example; other hosts work the same way.
+A branch, with or without a pull request, gets a hosted frontend preview and its own Cloud Box for the backend. The steps can run locally or in CI. Vercel is the example; other hosts work the same way.
 
-1. Find the branch's Cloud Box: `cb -G "$API/v1/cloudbox" --data-urlencode "metadata=$(jq -cn --arg b "$BRANCH" '{purpose: "preview", branch: $b}')"`. Create it with that metadata only if none exists, and run one branch's preview jobs one at a time.
+1. Find the branch's Cloud Box: `cb -G "$API/v1/cloudbox" --data-urlencode "metadata=$(jq -cn --arg b "$BRANCH" '{purpose: "preview", branch: $b}')"`. Create it with that metadata only if none exists. Two preview jobs for one branch running at once can create two.
 2. Run the backend in it.
 3. Deploy the preview with the backend's public address in the variable the frontend reads, passed for both build and run time. The command prints the preview URL.
 
@@ -91,6 +89,6 @@ A branch, with or without a pull request, gets a hosted frontend preview and its
    ```
 
 4. Share the preview URL and the Cloud Box's `console_url`, such as on the pull request.
-5. Delete the Cloud Box when the preview is no longer needed, such as when the branch is deleted. A CI job should also delete preview Cloud Boxes whose branches are gone.
+5. Delete the Cloud Box when the preview is no longer needed, such as when the branch is deleted.
 
 A backend-only change needs only step 2: the public address stays the same. If the frontend's server code calls AWS itself, also pass the `connection.env` variables with `--env`.
