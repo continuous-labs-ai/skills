@@ -1,6 +1,6 @@
 # Deploy to a Cloud Box
 
-Read this when a task deploys infrastructure and/or an application to a Cloud Box, or tests an application against one. It uses the Setup block, `use_box`, and the Snapshot calls from [SKILL.md](../SKILL.md).
+Read this when a task deploys infrastructure and/or an application to a Cloud Box, or tests an application against one. It uses the Setup block, `use_box`, the Snapshot calls, and the public addresses from [SKILL.md](../SKILL.md).
 
 ## Terms
 
@@ -9,29 +9,6 @@ Read this when a task deploys infrastructure and/or an application to a Cloud Bo
 - **Frontend**: code that runs in a browser.
 - **Local**: outside the Cloud Box, such as on the user's machine, a dev box, an agent sandbox, or a CI runner.
 - **In the Cloud Box**: deployed into the Cloud Box as an AWS compute resource, such as an ECS service, a Lambda function, or an EC2 instance.
-
-## What can reach what
-
-| From | To | How |
-| --- | --- | --- |
-| Local code | AWS APIs (S3, SQS, DynamoDB, ECR, and others) | `use_box`, then the AWS CLI or SDK with `AWS_ENDPOINT_URL`. |
-| Local code or a browser | An internet-facing load balancer in the Cloud Box | Its public address (below). |
-| Compute in the Cloud Box | AWS APIs and other resources in its VPC | As in AWS: AWS hostnames and the endpoints the AWS API reports. |
-| Local code | A resource with no public address, such as a private database | Not reachable. Code that uses it runs in the Cloud Box. |
-
-A Cloud Box can have many public addresses, one for each internet-facing resource. A browser reaches a backend in the Cloud Box only through one of them, such as the public address of the backend's internet-facing load balancer.
-
-### Find a public address
-
-An internet-facing load balancer's `DNSName` is the host of its public address. To list every public address:
-
-```bash
-cb "$API/v1/cloudbox/$BOX_ID/public-addresses" | jq -r '.public_addresses[] | "\(.name)\t\(.url)"'
-```
-
-- `name` is the load balancer's name and `url` is the address. Pick the address by `name`, never by position.
-- The list is empty until an internet-facing load balancer exists. Poll for it after a deploy.
-- As with an internet-facing load balancer in AWS, the backend must do its own authentication, and must allow the frontend's origin in CORS.
 
 ## Deploy infrastructure
 
@@ -80,7 +57,7 @@ Every scenario deploys the backend this way, behind an internet-facing load bala
 
    `kubectl` reaches the cluster from outside the Cloud Box only when the cluster's endpoint has public access, as in AWS. Use a kubeconfig file of the Cloud Box's own, so that `kubectl` never acts on a real cluster. On ECS, use `aws ecs update-service --force-new-deployment`, then `aws ecs wait services-stable`. On Lambda, use `aws lambda update-function-code`.
 3. Behind a load balancer, wait until `aws elbv2 describe-target-health` shows the targets `healthy`.
-4. Read the backend load balancer's public address (see [Find a public address](#find-a-public-address)). Clients outside the Cloud Box call the backend there.
+4. Read the backend load balancer's public address (see [Work with what is in the Cloud Box](../SKILL.md#work-with-what-is-in-the-cloud-box)). Clients outside the Cloud Box call the backend there.
 
 When something fails, read the backend's logs in CloudWatch Logs in the Cloud Box. A test or setup step may also seed or inspect data through the AWS APIs, after `use_box`.
 

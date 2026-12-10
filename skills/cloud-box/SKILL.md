@@ -89,11 +89,18 @@ use_box "$BOX_ID" && aws --endpoint-url "$AWS_ENDPOINT_URL" s3 ls
 ### Work with what is in the Cloud Box
 
 - A Cloud Box behaves like an AWS account, so inspect it the way you would inspect an account: list and describe its resources with the AWS CLI.
-- Reach public resources from outside at the addresses the AWS API reports for them, such as an internet-facing load balancer's `DNSName`.
+- From outside the Cloud Box, you reach its AWS APIs through `use_box`, and its internet-facing resources at their public addresses. A resource with no public address, such as a private database, is reachable only from compute in the Cloud Box, as in AWS.
+- A Cloud Box can have many public addresses, one for each internet-facing resource, such as an internet-facing load balancer. A load balancer's `DNSName` is the host of its public address. List them, and pick one by `name`, never by position:
+
+```bash
+cb "$API/v1/cloudbox/$BOX_ID/public-addresses" | jq -r '.public_addresses[] | "\(.name)\t\(.url)"'
+```
+
+- The list is empty until an internet-facing resource exists, so poll for it after a deploy. As with an internet-facing load balancer in AWS, the service behind it must do its own authentication, and must allow a browser frontend's origin in CORS.
 
 ## Deploy and test an application
 
-To deploy infrastructure and/or an application to a Cloud Box, or to test an application against one, read [references/deploy.md](references/deploy.md). It covers what local code and browsers can reach in a Cloud Box, how to deploy infrastructure and run the backend in the Cloud Box, and the Cloud Box lifetime and setup for each test scenario: interactive and automated backend tests, interactive and automated frontend tests, and hosted previews.
+To deploy infrastructure and/or an application to a Cloud Box, or to test an application against one, read [references/deploy.md](references/deploy.md). It covers how to deploy infrastructure and run the backend in the Cloud Box, and the Cloud Box lifetime and setup for each test scenario: interactive and automated backend tests, interactive and automated frontend tests, and hosted previews.
 
 ## Save a Snapshot
 
