@@ -16,7 +16,6 @@ Read this when a task deploys infrastructure or an application to a Cloud Box, o
 | --- | --- | --- |
 | Local code | AWS APIs (S3, SQS, DynamoDB, ECR, and others) | `use_box`, then the AWS CLI or SDK with `AWS_ENDPOINT_URL`. |
 | Local code or a browser | An internet-facing load balancer in the Cloud Box | Its public address (below). |
-| Local code | An AWS hostname, such as an API Gateway `execute-api` URL | The Cloud Box proxy, `connection.proxy` ([api.md](api.md)). A browser cannot use it. |
 | Compute in the Cloud Box | AWS APIs and other resources in its VPC | As in AWS: AWS hostnames and the endpoints the AWS API reports. |
 | Local code | A resource with no public address, such as a private database | Not reachable. Run the backend that uses it in the Cloud Box, or run that dependency locally. |
 
