@@ -42,7 +42,7 @@ Deploy infrastructure to a Cloud Box with the same tool and code that deploys it
 - **CloudFormation, SAM, and CDK**: pass `--endpoint-url "$AWS_ENDPOINT_URL"` where the CLI takes it, or rely on `AWS_ENDPOINT_URL` with a current CLI and SDK.
 - **Container images**: build them locally and push them to the Cloud Box's own ECR. `aws --endpoint-url "$AWS_ENDPOINT_URL" ecr get-login-password | docker login --username AWS --password-stdin <registry>`, where `<registry>` is the host of the `repositoryUri` that `create-repository` or `describe-repositories` returns. Reference images by that URI in task definitions and functions.
 - **Secrets**: put test values in the Cloud Box's Secrets Manager or SSM Parameter Store.
-- **Save the result**: when the infrastructure applies cleanly, save a Snapshot with metadata that identifies the infrastructure code, such as `{"infra": "<git tree hash of the infra directory>"}` (`git rev-parse HEAD:infra`). Later Cloud Boxes start from it in seconds, and only the application needs a deploy. Look it up by that metadata, as in [Pick a Snapshot](../SKILL.md#pick-a-snapshot).
+- **Save the result**: when the infrastructure applies cleanly, save a Snapshot with metadata that identifies the infrastructure code, such as `{"infra": "<git tree hash of the infra directory>"}` (`git rev-parse HEAD:infra`). Later Cloud Boxes start from it with the infrastructure in place, so only the application needs a deploy. Look it up by that metadata, as in [Pick a Snapshot](../SKILL.md#pick-a-snapshot).
 
 ## Scenarios
 

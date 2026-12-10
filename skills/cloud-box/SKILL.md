@@ -10,7 +10,7 @@ metadata:
 
 # Cloud Box
 
-A Cloud Box is an emulated cloud platform. An `aws` Cloud Box emulates an AWS account: AWS SDKs, the AWS CLI, Terraform, and other AWS tools work against it with the Cloud Box's own credential. A Snapshot captures a Cloud Box's state. New Cloud Boxes start from a Snapshot, usually within seconds, and restore what it captured.
+A Cloud Box is an emulated cloud platform. An `aws` Cloud Box emulates an AWS account: AWS SDKs, the AWS CLI, Terraform, and other AWS tools work against it with the Cloud Box's own credential. A Snapshot captures a Cloud Box's state. New Cloud Boxes start from a Snapshot and restore what it captured.
 
 ## Setup
 
@@ -71,7 +71,7 @@ done
 
 - `snapshot_id` is required. `name` and `metadata` are optional.
 - A retry with the same `Idempotency-Key` returns the same Cloud Box instead of a second one. If the create fails or you lose its response, retry with the same key to get the ID.
-- A Cloud Box usually runs within seconds. If it is not `running` after about 3 minutes, or it is `stopped`, report `error.code` and delete it.
+- If it is not `running` after about 3 minutes, or it is `stopped`, report `error.code` and delete it.
 - Running Cloud Boxes count against the workspace's quota, which other people share. Create only the Cloud Boxes the task needs, and never create them just to probe a limit. When the quota is full, create answers 429 `box_quota_exceeded`, whose `detail` names the limit and current usage: tell the user, and do not delete Cloud Boxes you did not create to make room. See [Quotas and limits](https://docs.continuouslabs.ai/api-reference/quotas).
 
 ## Use the Cloud Box
@@ -110,7 +110,7 @@ for i in $(seq 90); do
 done
 ```
 
-It is `ready` within seconds, or `failed` with `error`. The Snapshot outlives the Cloud Box and is visible to everyone in the workspace, so do not save a Cloud Box that holds secrets you put there. To change its name or metadata, `PATCH /v1/cloudbox-snapshots/{id}`.
+It becomes `ready`, or `failed` with `error`. The Snapshot outlives the Cloud Box and is visible to everyone in the workspace, so do not save a Cloud Box that holds secrets you put there. To change its name or metadata, `PATCH /v1/cloudbox-snapshots/{id}`.
 
 ## Clean up
 
