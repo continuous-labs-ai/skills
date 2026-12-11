@@ -2,10 +2,10 @@
 name: cloud-box
 description: Create, use, and delete Continuous Cloud Boxes (emulated AWS cloud platforms) and their Snapshots through the Continuous REST API. Use when a task needs an AWS environment to deploy or test against, when the user mentions Cloud Box, Cloud Box Snapshots, or Continuous, or when starting an environment from a saved Snapshot.
 license: Apache-2.0
-compatibility: Requires curl 7.76+, jq, network access to the Continuous API, and a Continuous API key in CONTINUOUS_API_KEY.
+compatibility: Requires curl 7.76+, jq, network access to the Continuous API, and a Continuous API key in CONTINUOUS_API_KEY_AUTH.
 metadata:
   author: continuous-labs-ai
-  version: "0.2.0"
+  version: "0.3.0"
 ---
 
 # Cloud Box
@@ -16,7 +16,7 @@ A Cloud Box is an emulated cloud platform. An `aws` Cloud Box emulates an AWS ac
 
 ```bash
 API="${CONTINUOUS_API_URL:-https://api.continuouslabs.ai}"
-cb() { curl -sS --fail-with-body -H "Authorization: Bearer $CONTINUOUS_API_KEY" -H 'Content-Type: application/json' "$@"; }
+cb() { curl -sS --fail-with-body -H "Authorization: Bearer $CONTINUOUS_API_KEY_AUTH" -H 'Content-Type: application/json' "$@"; }
 CB_DIR="${TMPDIR:-/tmp}/cloudbox-$(id -u)"; mkdir -p -m 700 "$CB_DIR"   # saved Cloud Box settings, one file per Cloud Box
 use_box() {  # usage: use_box BOX_ID; points AWS tools in this shell at the Cloud Box
   local env_file="$CB_DIR/$1.env" conn
@@ -30,7 +30,7 @@ use_box() {  # usage: use_box BOX_ID; points AWS tools in this shell at the Clou
 }
 ```
 
-- The API key resolves to one workspace, so no workspace header is needed. Never print it, log it, or write it to a file. If `CONTINUOUS_API_KEY` is not set, stop and ask the user to create a key in [the Continuous app](https://app.continuouslabs.ai) under **Settings**, then **API keys**, and set it in the environment. Do not ask them to paste it. See [Authentication](https://docs.continuouslabs.ai/api-reference/authentication).
+- The API key resolves to one workspace, so no workspace header is needed. Never print it, log it, or write it to a file. If `CONTINUOUS_API_KEY_AUTH` is not set, stop and ask the user to create a key in [the Continuous app](https://app.continuouslabs.ai) under **Settings**, then **API keys**, and set it in the environment. Do not ask them to paste it. See [Authentication](https://docs.continuouslabs.ai/api-reference/authentication).
 - `cb` exits non-zero on an HTTP error and prints the `application/problem+json` body: `{"code": "...", "detail": "..."}`. Check every call. Use the stable `code` in your logic, and show `detail` to the user. See [Errors](https://docs.continuouslabs.ai/api-reference/errors).
 - Build request bodies with `jq -n --arg`, never by pasting values into JSON strings.
 - Shell state may not survive between your tool calls. Start each command with this block (in a script, save it to a file and source it), and write down the IDs you create (Cloud Boxes and Snapshots) as you go, so you can always clean them up.

@@ -1,6 +1,6 @@
 {
   "name": "continuous",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Skills for using Continuous products, starting with Cloud Box.",
   "author": { "name": "Continuous Labs" },
   "repository": "https://github.com/continuous-labs-ai/skills",
