@@ -18,6 +18,7 @@ The backend runs in the Cloud Box, on the infrastructure above, deployed as it w
 
 - On EKS, write the kubeconfig to a file of the Cloud Box's own, so `kubectl` never acts on a real cluster: `aws --endpoint-url "$AWS_ENDPOINT_URL" eks update-kubeconfig --name "$CLUSTER" --kubeconfig "$CB_DIR/$BOX_ID.kubeconfig"`. The kubeconfig gets its token from the AWS CLI, so run `kubectl` in a shell where `use_box` has run. `kubectl` reaches the cluster from outside only when its endpoint has public access, as in AWS.
 - A value the backend hands to an outside client, such as a presigned S3 URL, must use an address that client can reach.
+- Workloads in the Cloud Box, such as pods, tasks, and functions, get credentials from their IAM roles and use the default AWS endpoints, as in AWS. Do not give them `connection.env`.
 - The backend's logs are in the Cloud Box's CloudWatch Logs, and its data is reachable through the AWS APIs after `use_box`.
 - `metadata` that says what a Cloud Box is for, such as `{"purpose": "e2e", "commit": "<sha>"}`, lets you, later jobs, and people in the workspace find it and see why it exists.
 - Keep the user's real AWS profile out of the shell and the test process.
