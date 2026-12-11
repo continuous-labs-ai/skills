@@ -61,17 +61,11 @@ CREATE_KEY="create-$(date +%s)-$RANDOM"   # make it once; write it down until th
 BOX_ID=$(cb -X POST "$API/v1/cloudbox" -H "Idempotency-Key: $CREATE_KEY" \
   -d "$(jq -n --arg s "$SNAPSHOT_ID" '{snapshot_id: $s}')" \
   | jq -er .cloudbox.id)
-for i in $(seq 90); do
-  STATUS=$(cb "$API/v1/cloudbox/$BOX_ID" | jq -r .status)
-  [ "$STATUS" = running ] || [ "$STATUS" = stopped ] && break
-  sleep 2
-done
-[ "$STATUS" = running ] || cb "$API/v1/cloudbox/$BOX_ID" | jq '{status, error}'
 ```
 
 - `snapshot_id` is required. `name` and `metadata` are optional.
+- Create answers once the Cloud Box is `running`, so it can take a while. A Cloud Box that does not start is deleted, and create answers 409 `cloudbox_start_failed`: create it again with a new key.
 - A retry with the same `Idempotency-Key` returns the same Cloud Box instead of a second one. If the create fails or you lose its response, retry with the same key to get the ID.
-- If it is not `running` after about 3 minutes, or it is `stopped`, report `error.code` and delete it.
 - Running Cloud Boxes count against the workspace's quota, which other people share. Create only the Cloud Boxes the task needs, and never create them just to probe a limit. When the quota is full, create answers 429 `box_quota_exceeded`, whose `detail` names the limit and current usage: tell the user, and do not delete Cloud Boxes you did not create to make room. See [Quotas and limits](https://docs.continuouslabs.ai/api-reference/quotas).
 
 ## Use the Cloud Box

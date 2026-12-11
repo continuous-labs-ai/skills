@@ -10,13 +10,13 @@ Base URL: `https://api.continuouslabs.ai`. Every request sends `Authorization: B
 | `GET /v1/cloudbox-snapshots/{id}` | Get Cloud Box Snapshot | Returns a Snapshot. |
 | `PATCH /v1/cloudbox-snapshots/{id}` | Update Cloud Box Snapshot | Renames a saved Snapshot, or replaces its metadata (null clears it). Omitted fields keep their current values. |
 | `DELETE /v1/cloudbox-snapshots/{id}` | Delete Cloud Box Snapshot | Deletes a saved Snapshot. 204. While a Cloud Box started from it exists, in any status, the response is 409 `cloudbox_snapshot_in_use`. |
-| `POST /v1/cloudbox` | Create Cloud Box | Creates a Cloud Box from a ready Snapshot. 202 with `{"cloudbox": {...}}`, status `starting`. |
+| `POST /v1/cloudbox` | Create Cloud Box | Creates a Cloud Box from a ready Snapshot and answers once it is `running`: 202 with `{"cloudbox": {...}, "connection": {...}}`. A Cloud Box that does not start is deleted, and the response is 409 `cloudbox_start_failed`; create it again. |
 | `GET /v1/cloudbox` | List Cloud Boxes | Returns the workspace's Cloud Boxes, newest first. Query: `status`, `snapshot_id`, `deleted` (`true` lists the Cloud Boxes deleted in the last 14 days), `metadata` (only Cloud Boxes whose metadata contains this JSON object: each key matches when its value is equal, and a nested object matches when it contains the given keys), `limit`, `cursor`. Returns `{"cloudboxes": [...], "next_cursor": ...}`. |
 | `GET /v1/cloudbox/{id}` | Get Cloud Box | Returns a Cloud Box with its `connection`: the environment variables that point AWS tools at it. |
 | `PATCH /v1/cloudbox/{id}` | Update Cloud Box | Renames a Cloud Box, or replaces its metadata (null clears it). Omitted fields keep their current values. |
 | `POST /v1/cloudbox/{id}/stop` | Stop Cloud Box | Saves the Cloud Box's state and stops it. 202, status `stopping`; read it until it is `stopped`. A stopped Cloud Box does not count toward the limit of running Cloud Boxes. Stopping a stopping or stopped Cloud Box returns it unchanged. |
-| `POST /v1/cloudbox/{id}/start` | Start Cloud Box | Restores a stopped Cloud Box with the same ID, credential, and state. 202, status `starting`; read it until it is `running`. One that cannot be restored is `stopped` again, with `error`. |
-| `GET /v1/cloudbox/{id}/public-addresses` | List Cloud Box public addresses | Returns `{"public_addresses": [{name, url, route}]}`: the public address of each internet-facing resource, such as an internet-facing load balancer. `name` is the resource's name, `url` the address, and `route` the name the address reaches inside the Cloud Box. A load balancer's `DNSName` is the host of its `url`. The list can be empty while the Cloud Box is stopped; the addresses come back when it is started. |
+| `POST /v1/cloudbox/{id}/start` | Start Cloud Box | Restores a stopped Cloud Box with the same ID, credential, and state. 202 with the Cloud Box, status `starting`, and its `connection`; read it until it is `running`. One that cannot be restored is `stopped` again, with `error`. |
+| `GET /v1/cloudbox/{id}/public-addresses` | List Cloud Box public addresses | Returns `{"public_addresses": [{name, url, route}]}`: the public address of each internet-facing resource, such as an internet-facing load balancer. `name` is the resource's name, `url` the address, and `route` the name the address reaches inside the Cloud Box. A load balancer's `DNSName` is the host of its `url`. A stopped Cloud Box lists the addresses it had when it stopped; they answer once it is started. |
 | `POST /v1/cloudbox/{id}/snapshot` | Save Cloud Box as Snapshot | Saves a running Cloud Box as a Snapshot. 201 with the Snapshot while `creating`. The Snapshot outlives the Cloud Box. |
 | `DELETE /v1/cloudbox/{id}` | Delete Cloud Box | Deletes a Cloud Box in any status, with its credential. 204. Its Snapshots outlive it. |
 
@@ -41,7 +41,7 @@ Base URL: `https://api.continuouslabs.ai`. Every request sends `Authorization: B
 - `error`: why it stopped without being asked to (`cloudbox_start_failed`, `cloudbox_runtime_lost`, `box_quota_exceeded`), else null.
 - `console_url`: opens a web console for the Cloud Box in a browser.
 - `metadata`, `name`, `type` (`aws`), `created_at`, `last_active_at`, and `deleted_at` (set only on a deleted Cloud Box).
-- `connection` (read only from `GET /v1/cloudbox/{id}`): `type` (`aws`) and `env`, the environment variables ready to export. Export every variable in `env`, and do not build the values yourself.
+- `connection` (returned by get, create, and start): `type` (`aws`) and `env`, the environment variables ready to export. Export every variable in `env`, and do not build the values yourself.
 
 ## Snapshot fields
 
@@ -60,6 +60,7 @@ Use the stable `code` in programs and show `detail` to people. The [Errors](http
 | 401 | `auth_invalid` | The API key is missing or invalid. |
 | 403 | `auth_forbidden` | The resource belongs to another workspace, or the request changes or deletes a catalog Snapshot. |
 | 404 | `cloudbox_not_found`, `cloudbox_snapshot_not_found` | The ID is unknown, in the path or in a create's `snapshot_id`. |
+| 409 | `cloudbox_start_failed` | The Cloud Box did not start, so create deleted it. Create it again. |
 | 409 | `cloudbox_snapshot_not_ready` | Create names a Snapshot that is not `ready`. |
 | 409 | `cloudbox_starting` | Save or stop a Cloud Box that is still starting. Wait until it is `running`. |
 | 409 | `cloudbox_stopped` | Save a Cloud Box that is not running. Start it first. |
