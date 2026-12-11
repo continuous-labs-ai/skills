@@ -59,11 +59,11 @@ If nothing matches, tell the user. Do not fall back to another Snapshot unless t
 ```bash
 CREATE_KEY="create-$(date +%s)-$RANDOM"   # make it once; write it down until the create succeeds
 BOX_ID=$(cb -X POST "$API/v1/cloudbox" -H "Idempotency-Key: $CREATE_KEY" \
-  -d "$(jq -n --arg s "$SNAPSHOT_ID" '{snapshot_id: $s}')" \
+  -d "$(jq -n --arg s "$SNAPSHOT_ID" --arg p "$PURPOSE" '{snapshot_id: $s, metadata: {purpose: $p}}')" \
   | jq -er .cloudbox.id)
 ```
 
-- `snapshot_id` is required. `name` and `metadata` are optional.
+- `snapshot_id` is required. `name` and `metadata` are optional; set `metadata` to say what the Cloud Box is for, so you and others can find it later.
 - Create answers once the Cloud Box is `running`. A Cloud Box that does not start is deleted, and create answers 409 `cloudbox_start_failed`: create it again with a new key.
 - A retry with the same `Idempotency-Key` returns the same Cloud Box instead of a second one. If the create fails or you lose its response, retry with the same key to get the ID.
 - Running Cloud Boxes count against the workspace's quota, which other people share. Create only the Cloud Boxes the task needs, and never create them just to probe a limit. When the quota is full, create answers 429 `box_quota_exceeded`, whose `detail` names the limit and current usage: tell the user, and do not delete Cloud Boxes you did not create to make room. See [Quotas and limits](https://docs.continuouslabs.ai/api-reference/quotas).
@@ -120,7 +120,7 @@ cb -X DELETE "$API/v1/cloudbox/$BOX_ID" && echo deleted   # works in any status
 - A delete that succeeds returns 204 with no body, and `cb` exits 0. That is the confirmation: you do not need to read the Cloud Box or Snapshot again.
 - To keep a Cloud Box for later without using a running slot, stop it instead: `POST /v1/cloudbox/{id}/stop`, then read it until it is `stopped`. `POST /v1/cloudbox/{id}/start` restores it with the same ID, credential, and state. A stopped Cloud Box answers AWS calls with `ServiceUnavailable`.
 - Delete Cloud Boxes and Snapshots by the IDs you created.
-- After deleting a Cloud Box, remove its files from `CB_DIR`, which hold its credential: `rm -f "$CB_DIR/$BOX_ID".*`.
+- After deleting a Cloud Box, remove its files from `CB_DIR`, which hold its credential: `rm -f "${CB_DIR:?}/${BOX_ID:?}".*`.
 - Deleting a Cloud Box keeps its Snapshots. Delete a Snapshot only when it is one you saved and the user does not want to keep it: `cb -X DELETE "$API/v1/cloudbox-snapshots/$SAVED_SNAPSHOT_ID"`.
 - Deleting a Snapshot returns 409 `cloudbox_snapshot_in_use` while any Cloud Box started from it exists. Catalog Snapshots cannot be deleted (403).
 - Never delete Cloud Boxes or Snapshots you did not create unless the user asks.
