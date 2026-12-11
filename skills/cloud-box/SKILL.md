@@ -84,13 +84,14 @@ use_box "$BOX_ID" && aws --endpoint-url "$AWS_ENDPOINT_URL" s3 ls
 
 - A Cloud Box behaves like an AWS account, so inspect it the way you would inspect an account: list and describe its resources with the AWS CLI.
 - From outside the Cloud Box, you reach its AWS APIs through `use_box`, and its internet-facing resources at their public addresses. A resource with no public address, such as a private database, is reachable only from compute in the Cloud Box, as in AWS.
-- A Cloud Box can have many public addresses, one for each internet-facing resource, such as an internet-facing load balancer. A load balancer's `DNSName` is the host of its public address, so match by host when you don't choose the name, as for a load balancer that Kubernetes creates. An EKS cluster endpoint with public access is listed too. List them, and pick one by `name` or host, never by position:
+- A Cloud Box can have many public addresses, one for each internet-facing resource, such as an internet-facing load balancer, a CloudFront distribution, an API Gateway API, a Lambda function URL, or an EKS cluster endpoint with public access. A load balancer's `DNSName` is the host of its public address, so match by host when you don't choose the name, as for a load balancer that Kubernetes creates. List them, and pick one by `name` or host, never by position:
 
 ```bash
 cb "$API/v1/cloudbox/$BOX_ID/public-addresses" | jq -r '.public_addresses[] | "\(.name)\t\(.url)"'
 ```
 
 - The list is empty until an internet-facing resource exists, so poll for it after a deploy. As with an internet-facing load balancer in AWS, the service behind it must do its own authentication, and must allow a browser frontend's origin in CORS.
+- A resource's address depends on who asks. Called from outside the Cloud Box, the AWS APIs and stack outputs give its public address. Inside the Cloud Box, and in values one resource takes from another in a template, it keeps the AWS-style name, which works only inside. So an address an outside client will use, such as a frontend's API base URL, comes from outside, after the deploy, or is not needed at all: a frontend served from the same origin as its API calls it by a relative path.
 
 ## Save a Snapshot
 
