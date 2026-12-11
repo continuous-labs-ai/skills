@@ -137,3 +137,5 @@ To deploy infrastructure and/or an application to a Cloud Box, or to test an app
 ## More
 
 [references/api.md](references/api.md) lists every call this skill uses, with fields, statuses, and error codes.
+
+The [Continuous docs](https://docs.continuouslabs.ai) are the source of truth for the API and Cloud Boxes. When this skill and the docs differ, or a task needs something this skill does not cover, go by the docs. [llms.txt](https://docs.continuouslabs.ai/llms.txt) lists every page, and adding `.md` to a page's URL returns it as markdown, such as `https://docs.continuouslabs.ai/concepts/cloud-box.md`.
