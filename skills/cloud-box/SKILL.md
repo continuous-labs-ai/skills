@@ -59,19 +59,13 @@ If nothing matches, tell the user. Do not fall back to another Snapshot unless t
 ```bash
 CREATE_KEY="create-$(date +%s)-$RANDOM"   # make it once; write it down until the create succeeds
 BOX_ID=$(cb -X POST "$API/v1/cloudbox" -H "Idempotency-Key: $CREATE_KEY" \
-  -d "$(jq -n --arg s "$SNAPSHOT_ID" '{snapshot_id: $s}')" \
+  -d "$(jq -n --arg s "$SNAPSHOT_ID" --arg p "$PURPOSE" '{snapshot_id: $s, metadata: {purpose: $p}}')" \
   | jq -er .cloudbox.id)
-for i in $(seq 90); do
-  STATUS=$(cb "$API/v1/cloudbox/$BOX_ID" | jq -r .status)
-  [ "$STATUS" = running ] || [ "$STATUS" = stopped ] && break
-  sleep 2
-done
-[ "$STATUS" = running ] || cb "$API/v1/cloudbox/$BOX_ID" | jq '{status, error}'
 ```
 
-- `snapshot_id` is required. `name` and `metadata` are optional.
+- `snapshot_id` is required. `name` and `metadata` are optional; set `metadata` to say what the Cloud Box is for, so you and others can find it later.
+- Create answers once the Cloud Box is `running`. A Cloud Box that does not start is deleted, and create answers 409 `cloudbox_start_failed`: create it again with a new key.
 - A retry with the same `Idempotency-Key` returns the same Cloud Box instead of a second one. If the create fails or you lose its response, retry with the same key to get the ID.
-- If it is not `running` after about 3 minutes, or it is `stopped`, report `error.code` and delete it.
 - Running Cloud Boxes count against the workspace's quota, which other people share. Create only the Cloud Boxes the task needs, and never create them just to probe a limit. When the quota is full, create answers 429 `box_quota_exceeded`, whose `detail` names the limit and current usage: tell the user, and do not delete Cloud Boxes you did not create to make room. See [Quotas and limits](https://docs.continuouslabs.ai/api-reference/quotas).
 
 ## Use the Cloud Box
@@ -90,13 +84,14 @@ use_box "$BOX_ID" && aws --endpoint-url "$AWS_ENDPOINT_URL" s3 ls
 
 - A Cloud Box behaves like an AWS account, so inspect it the way you would inspect an account: list and describe its resources with the AWS CLI.
 - From outside the Cloud Box, you reach its AWS APIs through `use_box`, and its internet-facing resources at their public addresses. A resource with no public address, such as a private database, is reachable only from compute in the Cloud Box, as in AWS.
-- A Cloud Box can have many public addresses, one for each internet-facing resource, such as an internet-facing load balancer. A load balancer's `DNSName` is the host of its public address. List them, and pick one by `name`, never by position:
+- A Cloud Box can have many public addresses, one for each internet-facing resource, such as an internet-facing load balancer, a CloudFront distribution, an API Gateway API, a Lambda function URL, or an EKS cluster endpoint with public access. A load balancer's `DNSName` is the host of its public address, so match by host when you don't choose the name, as for a load balancer that Kubernetes creates. List them, and pick one by `name` or host, never by position:
 
 ```bash
 cb "$API/v1/cloudbox/$BOX_ID/public-addresses" | jq -r '.public_addresses[] | "\(.name)\t\(.url)"'
 ```
 
 - The list is empty until an internet-facing resource exists, so poll for it after a deploy. As with an internet-facing load balancer in AWS, the service behind it must do its own authentication, and must allow a browser frontend's origin in CORS.
+- A resource's address depends on who asks. Called from outside the Cloud Box, the AWS APIs and stack outputs give its public address. Inside the Cloud Box, and in values one resource takes from another in a template, it keeps the AWS-style name, which works only inside. So an address an outside client will use, such as a frontend's API base URL, comes from outside, after the deploy, or is not needed at all: a frontend served from the same origin as its API calls it by a relative path.
 
 ## Save a Snapshot
 
@@ -126,6 +121,7 @@ cb -X DELETE "$API/v1/cloudbox/$BOX_ID" && echo deleted   # works in any status
 - A delete that succeeds returns 204 with no body, and `cb` exits 0. That is the confirmation: you do not need to read the Cloud Box or Snapshot again.
 - To keep a Cloud Box for later without using a running slot, stop it instead: `POST /v1/cloudbox/{id}/stop`, then read it until it is `stopped`. `POST /v1/cloudbox/{id}/start` restores it with the same ID, credential, and state. A stopped Cloud Box answers AWS calls with `ServiceUnavailable`.
 - Delete Cloud Boxes and Snapshots by the IDs you created.
+- After deleting a Cloud Box, remove its files from `CB_DIR`, which hold its credential: `rm -f "${CB_DIR:?}/${BOX_ID:?}".*`.
 - Deleting a Cloud Box keeps its Snapshots. Delete a Snapshot only when it is one you saved and the user does not want to keep it: `cb -X DELETE "$API/v1/cloudbox-snapshots/$SAVED_SNAPSHOT_ID"`.
 - Deleting a Snapshot returns 409 `cloudbox_snapshot_in_use` while any Cloud Box started from it exists. Catalog Snapshots cannot be deleted (403).
 - Never delete Cloud Boxes or Snapshots you did not create unless the user asks.
