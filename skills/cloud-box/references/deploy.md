@@ -29,7 +29,7 @@ These are examples, not a fixed list: adapt or combine them to fit the task. The
 
 **Interactive backend test.** You, or a person, call the backend's API at its public address step by step and check the results. The Cloud Box lives until the testing is done. When you drive, delete it when you are done. When a person drives, give them the public address and the Cloud Box's `console_url`, and delete the Cloud Box only when they say they are done. During a long pause you can stop the Cloud Box and start it later: it keeps its state, ID, and credential.
 
-**Automated backend test.** A test suite calls the backend at its public address. Create a Cloud Box per run from a Snapshot with the infrastructure and any seed data, so every run starts from the same state, and delete it afterwards, also when tests fail. Parallel runs, such as CI shards, each need their own. To save time across shards, one job can deploy the backend and save the Cloud Box as a Snapshot for each shard to start from; each copy has its own public address.
+**Automated backend test.** A test suite calls the backend at its public address. Create a Cloud Box per run from a Snapshot with the infrastructure and any seed data, so every run starts from the same state, and delete it afterwards, also when tests fail. Parallel runs, such as CI shards, each need their own. Shards can share one Snapshot with the infrastructure; each deploys the backend in its own Cloud Box.
 
 **Interactive frontend test.** The frontend's dev server runs locally with the backend's public address as its API base URL, and you, or a person, use the frontend in a browser. The Cloud Box lives as in the interactive backend test; a person also gets the local frontend's URL.
 
