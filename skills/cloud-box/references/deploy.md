@@ -23,6 +23,13 @@ The backend runs in the Cloud Box, on the infrastructure above, deployed as it w
 - `metadata` that says what a Cloud Box is for, such as `{"purpose": "e2e", "commit": "<sha>"}`, lets you, later jobs, and people in the workspace find it and see why it exists.
 - Keep the user's real AWS profile out of the shell and the test process.
 
+### Keep a long-lived Cloud Box small
+
+A Cloud Box that is deployed to again and again, such as a preview's, keeps what each deploy leaves behind, and so does every Snapshot saved from it. Cleanup settings work as in AWS. Which ones apply depends on the services the application uses. Two illustrative examples:
+
+- **ECR**: a lifecycle policy deletes the images it expires, and their layers no longer take space.
+- **EKS**: nodes keep unused images until the disk fills. Kubelet's `imageMaximumGCAge`, set in the node group's launch template, removes them by age.
+
 ### Example scenarios
 
 These are examples, not a fixed list: adapt or combine them to fit the task. They differ in what calls the backend's public address (the backend's own API, or a frontend), who drives the test (a person, you, or a test suite), and so how long the Cloud Box lives.
