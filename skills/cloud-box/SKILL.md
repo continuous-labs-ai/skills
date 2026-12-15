@@ -83,7 +83,7 @@ use_box "$BOX_ID" && aws --endpoint-url "$AWS_ENDPOINT_URL" s3 ls
 ### Work with what is in the Cloud Box
 
 - A Cloud Box behaves like an AWS account, so inspect it the way you would inspect an account: list and describe its resources with the AWS CLI.
-- From outside the Cloud Box, you reach its AWS APIs through `use_box`, and its internet-facing resources at their public addresses. A resource with no public address, such as a private database, is reachable only from compute in the Cloud Box, as in AWS.
+- From outside the Cloud Box, you reach its AWS APIs through `use_box`, and its internet-facing resources at their public addresses. A resource with no public address, such as a private database, is reachable only from compute in the Cloud Box, as in AWS. To reach one from outside, forward a local port to it with Session Manager through an EC2 instance or an ECS task with ECS Exec ([Session Manager](https://docs.continuouslabs.ai/concepts/cloud-box#session-manager)).
 - A Cloud Box can have many public addresses, one for each internet-facing resource, such as an internet-facing load balancer, a CloudFront distribution, an API Gateway API, a Lambda function URL, or an EKS cluster endpoint with public access. A load balancer's `DNSName` is the host of its public address, so match by host when you don't choose the name, as for a load balancer that Kubernetes creates. List them, and pick one by `name` or host, never by position:
 
 ```bash
