@@ -34,6 +34,14 @@ A Cloud Box that is deployed to again and again, such as a preview's, keeps what
 
 These are examples, not a fixed list: adapt or combine them to fit the task. They differ in what calls the backend's public address (the backend's own API, or a frontend), who drives the test (a person, you, or a test suite), and so how long the Cloud Box lives.
 
+A Cloud Box helps most when what you check depends on the whole system running together, such as real data in a real browser layout, released clients against a new backend, load balancers and caches, or what each user or tenant can access. For logic that unit tests already cover, the tests are quicker.
+
+Each part of the system can run in more than one way, with different trade-offs. Some common ones, among others that depend on the task and the machine:
+
+- A local dev server picks up edits fastest, and a local browser can drive it. It uses your machine's CPU and memory, which adds up when many agents run at once.
+- A hosted preview builds remotely, and others can open it. Each change needs a new build.
+- For the backend, replacing only the changed binary or layer is fastest. A full image build and deploy is slower, and closer to what ships.
+
 **Interactive backend test.** You, or a person, call the backend's API at its public address step by step and check the results. The Cloud Box lives until the testing is done. When you drive, delete it when you are done. When a person drives, give them the public address and the Cloud Box's `console_url`, and delete the Cloud Box only when they say they are done. During a long pause you can stop the Cloud Box and start it later: it keeps its state, ID, and credential.
 
 **Automated backend test.** A test suite calls the backend at its public address. Create a Cloud Box per run from a Snapshot with the infrastructure and any seed data, so every run starts from the same state, and delete it afterwards, also when tests fail. Parallel runs, such as CI shards, each need their own. Shards can share one Snapshot with the infrastructure; each deploys the backend in its own Cloud Box.
