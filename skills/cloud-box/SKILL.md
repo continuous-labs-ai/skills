@@ -63,6 +63,7 @@ BOX_ID=$(cb -X POST "$API/v1/cloudbox" -H "Idempotency-Key: $CREATE_KEY" \
   | jq -er .cloudbox.id)
 ```
 
+- The response also holds the Cloud Box's credential. Select the fields you need, as above, and never print the whole response.
 - `snapshot_id` is required. `name` and `metadata` are optional; set `metadata` to say what the Cloud Box is for, so you and others can find it later.
 - Create answers once the Cloud Box is `running`. A Cloud Box that does not start is deleted, and create answers 409 `cloudbox_start_failed`: create it again with a new key.
 - A retry with the same `Idempotency-Key` returns the same Cloud Box instead of a second one. If the create fails or you lose its response, retry with the same key to get the ID.
