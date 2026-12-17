@@ -9,14 +9,14 @@ Use the same tool and code that deploy to AWS, against a Cloud Box created from 
 - Run `use_box "$BOX_ID"` in the same shell before every plan, apply, or deploy. If it fails, stop: the tool would otherwise use the user's real AWS credentials.
 - **Terraform**: a current AWS provider reads `AWS_ENDPOINT_URL`. No provider block, aliases included, may set `profile`, `assume_role`, `endpoints`, or keys: each overrides the Cloud Box's settings. When `AWS_ENDPOINT_URL` has no path, also set `s3_use_path_style = true`. Never share a state backend with real deploys.
 - **CloudFormation, SAM, and CDK**: a current CLI reads `AWS_ENDPOINT_URL`; otherwise pass `--endpoint-url "$AWS_ENDPOINT_URL"`.
-- **Container images** go to the Cloud Box's own ECR: `aws --endpoint-url "$AWS_ENDPOINT_URL" ecr get-login-password | docker login --username AWS --password-stdin <registry>`, where `<registry>` is the host of the repository's `repositoryUri`. Run `docker logout <registry>` when you are done.
+- **Container images** go to the Cloud Box's own ECR: `aws --endpoint-url "$AWS_ENDPOINT_URL" ecr get-login-password | docker login --username AWS --password-stdin <registry>`, where `<registry>` is the host of the repository's `repositoryUri`. Run `docker logout <registry>` when you are done. Workloads in the Cloud Box may name the registry by another host: to roll a new image, keep the name a workload already uses and change only its tag.
 - **Save the result** as a Snapshot, with metadata that identifies the infrastructure code, such as `{"infra": "<git rev-parse HEAD:infra>"}`. Later Cloud Boxes can then start with the infrastructure (and any seed data) in place; find it as in [Pick a Snapshot](../SKILL.md#pick-a-snapshot). Each copy has its own ECR repository URIs and load balancer DNS names, so push images and deploy the backend in each Cloud Box, not before the save.
 
 ## Deploy and test an application
 
 The backend runs in the Cloud Box, on the infrastructure above, deployed as it would be to AWS. Everything else, such as a test suite, a local frontend, or a hosted preview, runs outside and reaches the backend at its load balancer's [public address](../SKILL.md#work-with-what-is-in-the-cloud-box).
 
-- On EKS, write the kubeconfig to a file of the Cloud Box's own, so `kubectl` never acts on a real cluster: `aws --endpoint-url "$AWS_ENDPOINT_URL" eks update-kubeconfig --name "$CLUSTER" --kubeconfig "$CB_DIR/$BOX_ID.kubeconfig"`. The kubeconfig gets its token from the AWS CLI, so run `kubectl` in a shell where `use_box` has run. `kubectl` reaches the cluster from outside only when its endpoint has public access, as in AWS.
+- On EKS, write the kubeconfig to a file of the Cloud Box's own, so `kubectl` never acts on a real cluster: `aws --endpoint-url "$AWS_ENDPOINT_URL" eks update-kubeconfig --name "$CLUSTER" --kubeconfig "$CB_DIR/$BOX_ID.kubeconfig"`. The kubeconfig gets its token from the AWS CLI, so run `kubectl` in a shell where `use_box` has run. `kubectl` reaches the cluster from outside only when its endpoint has public access, as in AWS. Right after the Cloud Box starts, `describe-cluster` can return an `amazonaws.com` endpoint for a short time; wait until it changes before `update-kubeconfig`.
 - A value the backend hands to an outside client, such as a presigned S3 URL, must use an address that client can reach.
 - Workloads in the Cloud Box, such as pods, tasks, and functions, get credentials from their IAM roles and use the default AWS endpoints, as in AWS. Do not give them `connection.env`.
 - The backend's logs are in the Cloud Box's CloudWatch Logs, and its data is reachable through the AWS APIs after `use_box`.
@@ -40,7 +40,7 @@ Each part of the system can run in more than one way, with different trade-offs.
 
 - A local dev server picks up edits fastest, and a local browser can drive it. It uses your machine's CPU and memory, which adds up when many agents run at once.
 - A hosted preview builds remotely, and others can open it. Each change needs a new build.
-- For the backend, replacing only the changed binary or layer is fastest. A full image build and deploy is slower, and closer to what ships.
+- For the backend, build and deploy the image that ships. A push uploads only the layers that changed.
 
 **Interactive backend test.** You, or a person, call the backend's API at its public address step by step and check the results. The Cloud Box lives until the testing is done. When you drive, delete it when you are done. When a person drives, give them the public address and the Cloud Box's `console_url`, and delete the Cloud Box only when they say they are done. During a long pause you can stop the Cloud Box and start it later: it keeps its state, ID, and credential.
 
