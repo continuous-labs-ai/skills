@@ -1,0 +1,22 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [":dependencyDashboard"],
+  "timezone": "America/Los_Angeles",
+  "schedule": ["* 0-4 * * 1"],
+  "updateNotScheduled": false,
+  "enabledManagers": ["github-actions"],
+  "minimumReleaseAge": "1 day",
+  "internalChecksFilter": "strict",
+  "automerge": false,
+  "labels": ["dependencies"],
+  "packageRules": [
+    {
+      "matchDepTypes": ["github-runner"],
+      "enabled": false
+    },
+    {
+      "matchUpdateTypes": ["minor", "patch"],
+      "groupName": "actions-minor-patch"
+    }
+  ]
+}
