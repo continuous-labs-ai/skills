@@ -1,7 +1,7 @@
 {
   "name": "continuous",
-  "version": "0.3.0",
-  "description": "Skills for using Continuous products, starting with Cloud Box.",
+  "version": "0.5.0",
+  "description": "Give your agent its own cloud. Break it. Bring it all back.",
   "author": { "name": "Continuous Labs" },
   "keywords": ["continuous", "cloud-box", "aws", "snapshots"]
 }
