@@ -2,6 +2,6 @@
   "name": "continuous-labs",
   "owner": { "name": "Continuous Labs" },
   "plugins": [
-    { "name": "continuous", "source": "./", "description": "Give your agent its own cloud. Break it. Bring it all back." }
+    { "name": "continuous", "source": "./", "description": "Give your agent its own cloud to test AWS and Terraform work in. Break it. Bring it all back." }
   ]
 }
