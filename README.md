@@ -1,14 +1,16 @@
 # Continuous agent skills
 
-Agent skills that teach coding agents to use Continuous products. Each skill follows the [Agent Skills](https://agentskills.io/specification) format: a folder under `skills/` with a `SKILL.md`.
+Give your agent its own cloud. Break it. Bring it all back.
+
+These skills teach coding agents to use Continuous products. Each skill follows the [Agent Skills](https://agentskills.io/specification) format: a folder under `skills/` with a `SKILL.md`.
 
 | Skill | What it does |
 | --- | --- |
-| [cloud-box](skills/cloud-box/SKILL.md) | Create, use, and delete Cloud Boxes and their Snapshots through the Continuous REST API. |
+| [cloud-box](skills/cloud-box/SKILL.md) | Gives an agent its own cloud to deploy to, break, and bring back from a Snapshot, without touching a real AWS account. |
 
 ## Install
 
-Every skill needs a Continuous API key in `CONTINUOUS_API_KEY`. Create one in [the Continuous app](https://app.continuouslabs.ai) under **Settings**, then **API keys**. The [Continuous docs](https://docs.continuouslabs.ai) cover the API in full.
+Every skill needs a Continuous API key in `CONTINUOUS_API_KEY`. Create one in [the Continuous app](https://app.continuouslabs.ai) under **Settings**, then **API keys**. Signing up needs no card and comes with [free credit](https://docs.continuouslabs.ai/plans). The [Continuous docs](https://docs.continuouslabs.ai) cover the API in full.
 
 | Agent | Install |
 | --- | --- |

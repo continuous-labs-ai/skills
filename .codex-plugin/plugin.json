@@ -1,17 +1,17 @@
 {
   "name": "continuous",
-  "version": "0.3.0",
-  "description": "Skills for using Continuous products, starting with Cloud Box.",
+  "version": "0.5.0",
+  "description": "Give your agent its own cloud. Break it. Bring it all back.",
   "author": { "name": "Continuous Labs" },
   "repository": "https://github.com/continuous-labs-ai/skills",
   "keywords": ["continuous", "cloud-box", "aws", "snapshots"],
   "skills": "./skills/",
   "interface": {
     "displayName": "Continuous",
-    "shortDescription": "Cloud Boxes and Snapshots",
+    "shortDescription": "Give your agent its own cloud",
     "developerName": "Continuous Labs",
     "category": "Developer Tools",
     "capabilities": ["Interactive", "Write"],
-    "defaultPrompt": ["Start a Cloud Box from a Snapshot and deploy this project to it"]
+    "defaultPrompt": ["Deploy this project to a Cloud Box, break it, and bring it all back"]
   }
 }
