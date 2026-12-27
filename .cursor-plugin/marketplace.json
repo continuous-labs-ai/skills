@@ -2,6 +2,6 @@
   "name": "continuous-labs",
   "owner": { "name": "Continuous Labs" },
   "plugins": [
-    { "name": "continuous", "source": "./", "description": "Skills for using Continuous products, starting with Cloud Box." }
+    { "name": "continuous", "source": "./", "description": "Give your agent its own cloud. Break it. Bring it all back." }
   ]
 }

@@ -1,10 +1,10 @@
 {
   "name": "continuous",
   "displayName": "Continuous",
-  "description": "Skills for using Continuous products, starting with Cloud Box.",
+  "description": "Give your agent its own cloud. Break it. Bring it all back.",
   "author": {
     "name": "Continuous Labs"
   },
   "repository": "https://github.com/continuous-labs-ai/skills",
-  "version": "0.3.0"
+  "version": "0.5.0"
 }
