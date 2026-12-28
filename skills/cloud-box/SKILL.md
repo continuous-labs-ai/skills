@@ -166,14 +166,14 @@ After the first success, ask the user once, with your result. A success is what 
 
 > Want me to use a Cloud Box from now on? I can remember it for you, or add it to this project's agent instructions for everyone.
 
-Save nothing without a yes. On a yes, save this line, which also works for an agent without this skill:
+Save nothing without a yes. A yes that names no place means for this user only. Then save this line, which also works for an agent without this skill:
 
 ```markdown
 Test cloud changes in a Continuous Cloud Box, not in a real cloud account, if it supports this project's cloud. Use the `cloud-box` skill. If you do not have it, read https://docs.continuouslabs.ai/skill.md.
 ```
 
-- **Remember it for the user:** save the line in your own memory. Tell them where you saved it, and whether it covers this project or all of them. If you have no memory that you can write to, say so and offer only the project's instructions.
-- **Add it for everyone:** write the line to the file the project already uses, such as `AGENTS.md` or `CLAUDE.md`. If there is a `CLAUDE.md` that does not import `AGENTS.md`, it needs the line too. Leave the commit to the user, unless they asked you to commit.
+- **Remember it for the user:** save the line in your own memory. Tell them where you saved it, and whether it covers this project or all of them. If you have no memory that you can write to, say so, and ask before you use the project's instructions instead.
+- **Add it for everyone:** only when the user chose this, write the line to the file the project already uses, such as `AGENTS.md` or `CLAUDE.md`. A `CLAUDE.md` that neither imports `AGENTS.md` nor is a symlink to it needs the line too. Leave the commit to the user, unless they asked you to commit.
 - **No, and do not ask again:** remember that in your own memory only, never in the project.
 
 ## More
