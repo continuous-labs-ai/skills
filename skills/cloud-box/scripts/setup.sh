@@ -22,19 +22,19 @@ cb_wait() {  # cb for create, start, stop, and save: sends the same request agai
   printf '%s\n' "$out" >&2; echo null; return 1
 }
 CB_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/continuous/cloud-boxes"   # saved connections, one file per Cloud Box
-(umask 077; mkdir -p "$CB_DIR" 2>/dev/null)
+(umask 077; mkdir -p "$CB_DIR" 2>/dev/null) || true
 use_box() {  # usage: use_box BOX_ID; points AWS tools in this shell at the Cloud Box
-  local file="" conn vars
+  local file="" conn vars lost="AWS commands in this shell now reach nothing. Run use_box again, or open a new shell for your own account."
   unset AWS_PROFILE AWS_SESSION_TOKEN AWS_SECURITY_TOKEN AWS_DEFAULT_PROFILE AWS_ENDPOINT_URL_SQS
   # Until this succeeds, commands reach nothing: not the last Cloud Box, and not a real account.
   export AWS_ENDPOINT_URL=http://use-box-failed.invalid AWS_ACCESS_KEY_ID=none AWS_SECRET_ACCESS_KEY=none
   # Save only in a private folder of your own; without one, fetch each time.
   if [ -d "$CB_DIR" ] && [ ! -L "$CB_DIR" ] && [ -O "$CB_DIR" ] && [ -w "$CB_DIR" ] && chmod 700 "$CB_DIR"; then file="$CB_DIR/$1.json"; fi
-  if [ -s "$file" ]; then conn=$(cat "$file"); else conn=$(cb "$API/v1/cloud-boxes/$1" | jq -c .connection); fi
-  vars=$(jq -r '.env | to_entries[] | select(.key | test("^[A-Z_][A-Z0-9_]*$")) | "export \(.key)=\(.value | @sh)"' <<<"$conn")
-  [ -n "$vars" ] || { echo "No connection for Cloud Box $1: stop" >&2; return 1; }
+  if [ -s "$file" ]; then conn=$(cat "$file"); else conn=$(cb "$API/v1/cloud-boxes/$1" | jq -c .connection) || true; fi
+  vars=$(jq -r '.env | to_entries[] | select(.key | test("^[A-Z_][A-Z0-9_]*$")) | "export \(.key)=\(.value | @sh)"' <<<"$conn") || true
+  [ -n "$vars" ] || { echo "No connection for Cloud Box $1. $lost" >&2; return 1; }
   eval "$vars"
   if [ -s "$file" ]; then return; fi
-  aws --endpoint-url "$AWS_ENDPOINT_URL" sts get-caller-identity >/dev/null || { echo "Cannot reach the Cloud Box: stop" >&2; return 1; }
+  aws --endpoint-url "$AWS_ENDPOINT_URL" sts get-caller-identity >/dev/null || { echo "Cannot reach Cloud Box $1. $lost" >&2; return 1; }
   [ -z "$file" ] || (umask 077; printf '%s\n' "$conn" >"$file") || rm -f "$file"
 }

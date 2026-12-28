@@ -24,16 +24,17 @@ Set `SKILL_DIR` to this skill's folder, and start every command with this line, 
 . "$SKILL_DIR/scripts/setup.sh"   # defines API, cb, cb_wait, use_box, and CB_DIR
 ```
 
-If you have only this page, set `SKILL_DIR` to a new folder outside the project, download the scripts, and read them first:
+If you have only this page, download the scripts to a folder under your home, not to `/tmp`, where other users can write, and read them first:
 
 ```bash
+SKILL_DIR="$HOME/.local/share/continuous/cloud-box"
 for f in setup connect terraform-endpoints; do
   curl -sSf --create-dirs -o "$SKILL_DIR/scripts/$f.sh" "https://raw.githubusercontent.com/continuous-labs-ai/skills/main/skills/cloud-box/scripts/$f.sh"
 done
 ```
 
 - `cb` takes the API key from `CONTINUOUS_API_KEY`, then `CONTINUOUS_API_KEY_AUTH`, then the file that [Connect](#connect) saves, so later calls and later sessions have it too. It resolves to one workspace, so no workspace header is needed. Never print the key, log it, send it to a Cloud Box, or copy it into a project. See [Authentication](https://docs.continuouslabs.ai/api-reference/authentication).
-- `cb` sends one API request. When it fails, it exits non-zero, shows the error on stderr as `{"code": "...", "detail": "..."}`, and prints only `null`. A pipe hides its exit status, so read a result with `jq -e`, which then fails too. Use the stable `code` in your logic, and show `detail` to the user.
+- `cb` sends one API request. When it fails, it exits non-zero, shows the error on stderr as `{"code": "...", "detail": "..."}`, and prints only `null`. A pipe hides its exit status, so read a result with `jq -e`, which then fails too. Show `detail` to the user. To use the stable `code` in your logic, call `cb_raw`, which prints the error body on stdout instead.
 - Create, start, stop, and save wait until the Cloud Box is done, for about 60 seconds. One still moving after that answers 409 `box_starting`, `box_stopping`, or `save_in_progress` and keeps going. `cb_wait` then sends the same request again, which waits on the same Cloud Box or save. See [Errors](https://docs.continuouslabs.ai/api-reference/errors).
 - Build request bodies with `jq -n --arg`, never by pasting values into JSON strings.
 - Write down the IDs you create (Cloud Boxes and Snapshots) as you go, so you can always clean them up.
@@ -101,7 +102,7 @@ BOX_ID=$(cb_wait -X POST "$API/v1/cloud-boxes" -H "Idempotency-Key: $CREATE_KEY"
 
 ## Use the Cloud Box
 
-`GET /v1/cloud-boxes/{id}` returns `connection.env`: the environment variables that point AWS tools at this Cloud Box. `use_box` (from Setup) clears AWS settings already in the shell, exports these, and confirms the Cloud Box answers. It saves them to a file in `CB_DIR` that only you can read, so later calls load them from there. When it fails, stop: until it succeeds, AWS commands in this shell reach nothing. Run it before any AWS command, in the same shell:
+`GET /v1/cloud-boxes/{id}` returns `connection.env`: the environment variables that point AWS tools at this Cloud Box. `use_box` (from Setup) clears AWS settings already in the shell, exports these, and confirms the Cloud Box answers. It saves them to a file in `CB_DIR` that only you can read, so later calls load them from there. When it fails, stop, and do what its message says. Run it before any AWS command, in the same shell:
 
 ```bash
 use_box "$BOX_ID" && aws --endpoint-url "$AWS_ENDPOINT_URL" s3 ls
