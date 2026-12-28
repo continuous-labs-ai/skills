@@ -3,7 +3,8 @@ for tool in aws curl jq; do command -v "$tool" >/dev/null || echo "The Cloud Box
 API="${CONTINUOUS_API_URL:-https://api.continuouslabs.ai}"
 KEY_FILE="${XDG_CONFIG_HOME:-$HOME/.config}/continuous/api-key"   # where connect.sh saves the key
 api_key() { printf '%s' "${CONTINUOUS_API_KEY:-${CONTINUOUS_API_KEY_AUTH:-$(cat "$KEY_FILE" 2>/dev/null)}}"; }
-cb_raw() { curl -sS --fail-with-body -H "Authorization: Bearer $(api_key)" -H 'Content-Type: application/json' "$@"; }
+# The key goes to curl through a file descriptor, because arguments show in `ps`.
+cb_raw() { curl -sS --fail-with-body --config <(printf 'header = "Authorization: Bearer %s"\n' "$(api_key)") -H 'Content-Type: application/json' "$@"; }
 cb() {  # one API request; a failure shows the error on stderr and prints null, so that `| jq -e` fails too
   local out
   out=$(cb_raw "$@") && { [ -z "$out" ] || printf '%s\n' "$out"; return 0; }
@@ -20,14 +21,18 @@ cb_wait() {  # cb for create, start, stop, and save: sends the same request agai
   done
   printf '%s\n' "$out" >&2; echo null; return 1
 }
-CB_DIR="${TMPDIR:-/tmp}/cloudbox-$(id -u)"; mkdir -p -m 700 "$CB_DIR"   # saved Cloud Box settings, one file per Cloud Box
+CB_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/continuous/cloud-boxes"   # saved connections, one file per Cloud Box
+(umask 077; mkdir -p "$CB_DIR")
 use_box() {  # usage: use_box BOX_ID; points AWS tools in this shell at the Cloud Box
-  local env_file="$CB_DIR/$1.env" conn
+  local file="$CB_DIR/$1.json" conn vars
   unset AWS_PROFILE AWS_SESSION_TOKEN AWS_SECURITY_TOKEN AWS_DEFAULT_PROFILE
-  if [ -s "$env_file" ]; then . "$env_file"; return; fi
-  conn=$(cb "$API/v1/cloud-boxes/$1" | jq -ec .connection) || return 1
-  eval "$(jq -r '.env | to_entries[] | select(.key | test("^[A-Z_][A-Z0-9_]*$")) | "export \(.key)=\(.value | @sh)"' <<<"$conn")"
+  [ -d "$CB_DIR" ] && [ ! -L "$CB_DIR" ] && [ -O "$CB_DIR" ] && chmod 700 "$CB_DIR" \
+    || { echo "$CB_DIR is missing or not yours: stop" >&2; return 1; }
+  if [ -s "$file" ]; then conn=$(cat "$file"); else conn=$(cb "$API/v1/cloud-boxes/$1" | jq -ec .connection) || return 1; fi
+  vars=$(jq -er '.env | to_entries[] | select(.key | test("^[A-Z_][A-Z0-9_]*$")) | "export \(.key)=\(.value | @sh)"' <<<"$conn") || return 1
+  eval "$vars"
+  if [ -s "$file" ]; then return; fi
   [ -n "$AWS_ENDPOINT_URL" ] && aws --endpoint-url "$AWS_ENDPOINT_URL" sts get-caller-identity >/dev/null \
     || { echo "Cannot reach the Cloud Box: stop" >&2; return 1; }
-  (umask 077; jq -r '.env | to_entries[] | select(.key | test("^[A-Z_][A-Z0-9_]*$")) | "export \(.key)=\(.value | @sh)"' <<<"$conn" >"$env_file")
+  (umask 077; printf '%s\n' "$conn" >"$file")
 }
