@@ -2,10 +2,10 @@
 name: cloud-box
 description: "Give an agent its own cloud with Continuous Cloud Box: deploy to it, break it, and bring it all back from a Snapshot, without touching a real AWS account. Use when a task needs AWS and no account is safe to change: deploying or testing infrastructure (Terraform, CloudFormation, the AWS CLI) or an application, running integration or end-to-end tests that need AWS services, reproducing a cloud bug or an access-denied error, trying something destructive such as terraform destroy, or giving each parallel agent or pull request its own environment. Also use when the user asks for an AWS sandbox, a test AWS account or a LocalStack alternative, or mentions Cloud Box, Cloud Box Snapshots or Continuous."
 license: Apache-2.0
-compatibility: Requires curl 7.76+, jq, network access to the Continuous API, and a Continuous API key in CONTINUOUS_API_KEY.
+compatibility: Requires curl 7.76+, jq, network access to the Continuous API, and a person who presses Allow once or an API key in CONTINUOUS_API_KEY.
 metadata:
   author: continuous-labs-ai
-  version: "0.5.0"
+  version: "0.6.0"
 ---
 
 # Cloud Box
@@ -20,7 +20,9 @@ A Cloud Box is for building and testing. Do not use it for production traffic, o
 
 ```bash
 API="${CONTINUOUS_API_URL:-https://api.continuouslabs.ai}"
-cb() { curl -sS --fail-with-body -H "Authorization: Bearer ${CONTINUOUS_API_KEY:-$CONTINUOUS_API_KEY_AUTH}" -H 'Content-Type: application/json' "$@"; }
+KEY_FILE="${XDG_CONFIG_HOME:-$HOME/.config}/continuous/api-key"   # where connect.sh saves the key
+api_key() { printf '%s' "${CONTINUOUS_API_KEY:-${CONTINUOUS_API_KEY_AUTH:-$(cat "$KEY_FILE" 2>/dev/null)}}"; }
+cb() { curl -sS --fail-with-body -H "Authorization: Bearer $(api_key)" -H 'Content-Type: application/json' "$@"; }
 cb_wait() {  # cb for create, start, stop, and save: sends the same request again while the Cloud Box is still moving
   local out i
   for i in $(seq 30); do
@@ -45,11 +47,41 @@ use_box() {  # usage: use_box BOX_ID; points AWS tools in this shell at the Clou
 }
 ```
 
-- The API key resolves to one workspace, so no workspace header is needed. Never print it, log it, or write it to a file. `cb` reads it from `CONTINUOUS_API_KEY`, or from `CONTINUOUS_API_KEY_AUTH` when only that older name is set. If neither is set, stop and ask the user to create a key in [the Continuous app](https://app.continuouslabs.ai) under **Settings**, then **API keys**, and set it in the environment. Tell them that signing up needs no card and comes with [free credit](https://docs.continuouslabs.ai/plans). Do not ask them to paste the key. See [Authentication](https://docs.continuouslabs.ai/api-reference/authentication).
+- `cb` takes the API key from `CONTINUOUS_API_KEY`, then `CONTINUOUS_API_KEY_AUTH`, then the file that [Connect](#connect) saves, so later calls and later sessions have it too. It resolves to one workspace, so no workspace header is needed. Never print the key, log it, send it to a Cloud Box, or copy it into a project. See [Authentication](https://docs.continuouslabs.ai/api-reference/authentication).
 - `cb` exits non-zero on an HTTP error and prints the error body: `{"code": "...", "detail": "..."}`. Check every call. Use the stable `code` in your logic, and show `detail` to the user.
 - Create, start, stop, and save wait until the Cloud Box is done, for about 60 seconds. One still moving after that answers 409 `box_starting`, `box_stopping`, or `save_in_progress` and keeps going. `cb_wait` then sends the same request again, which waits on the same Cloud Box or save. It prints the error to stderr when a call fails for another reason. See [Errors](https://docs.continuouslabs.ai/api-reference/errors).
 - Build request bodies with `jq -n --arg`, never by pasting values into JSON strings.
 - Shell state may not survive between your tool calls. Start each command with this block (in a script, save it to a file and source it), and write down the IDs you create (Cloud Boxes and Snapshots) as you go, so you can always clean them up.
+
+## Connect
+
+Do this only when `[ -n "$(api_key)" ]` fails, or when the API refuses the saved key. A person allows you with one click, and nobody copies a key. The script is in this skill's folder: set `SKILL_DIR` to that folder. If you have only this page, download [connect.sh](https://raw.githubusercontent.com/continuous-labs-ai/skills/main/skills/cloud-box/scripts/connect.sh) to a file, read it, and run that.
+
+1. Start, with your own product's name. It returns at once and prints a message with a link and a code:
+
+   ```bash
+   bash "$SKILL_DIR/scripts/connect.sh" start "Claude Code"
+   ```
+
+2. Write that message to the person yourself, word for word, before you wait. They may not see a command's output, or see it only after the command ends. If they see your text only when your turn ends, end it here, and go on when they answer.
+3. Wait, in a separate command, with the code from the message:
+
+   ```bash
+   bash "$SKILL_DIR/scripts/connect.sh" wait BCDF-GHJK
+   ```
+
+   It returns within about a minute. Exit 0: connected, and `cb` works from now on, with no restart. Exit 2: no answer yet, so run it again.
+
+Exit 1, from either command, says what happened:
+
+- **Not allowed:** stop, and do not ask again unless the person wants you to.
+- **Expired after 10 minutes:** ask the person if they want a new link.
+- **Too many requests:** wait a minute, then start once more.
+- **Cannot write the file:** ask the person to let you write there. Do not move the key into the project.
+
+If a call later answers 401 `auth_invalid`, the key was revoked or is wrong. If it comes from the environment, ask the person to correct or unset it. If it is the saved one, tell the person that your access no longer works and connect again, once. If that key is refused too, stop and tell them.
+
+In CI nobody can press Allow: set `CONTINUOUS_API_KEY` from a secret, with a key made in [the Continuous app](https://app.continuouslabs.ai) under **Settings**, then **API keys**. Never ask anyone to paste a key to you.
 
 ## Pick a Snapshot
 
@@ -69,6 +101,8 @@ SNAPSHOT_ID=$(cb -G "$API/v1/cloud-box-snapshots" --data-urlencode source=box \
 ```
 
 If nothing matches, tell the user. Do not fall back to another Snapshot unless they say so.
+
+Some addresses differ in each copy, such as those of load balancers and ECR repositories. So before you plan a pull request in a Cloud Box started from saved state, apply the code the Snapshot was saved from once, unchanged. Then the plan shows only what the pull request changes.
 
 ## Create a Cloud Box
 
@@ -153,13 +187,16 @@ cb -X DELETE "$API/v1/cloud-boxes/$BOX_ID" && echo deleted   # works in any stat
 
 To deploy infrastructure and/or an application to a Cloud Box, or to test an application against one, read [references/deploy.md](references/deploy.md). It covers what differs from AWS when you deploy infrastructure and a backend, how to keep a Cloud Box you deploy to again and again small, and example scenarios: interactive and automated backend and frontend tests, and hosted frontend previews.
 
-## Tell the next agent
+## Offer to keep using it
 
-When a Cloud Box helped and the project will need one again, offer once to add this line to the project's agent instructions, such as `AGENTS.md` or `CLAUDE.md`. Add it only if the user agrees:
+After the first success, when the project runs in a Cloud Box and its checks pass, ask the user once: "Want me to use a Cloud Box from now on?" Skip the question if your instructions or memory already answer it. Save nothing without a yes. On a yes, save this line:
 
 ```markdown
 Test AWS changes in a Continuous Cloud Box, not in a real AWS account. Use the `cloud-box` skill.
 ```
+
+- **For this user:** save it in your own memory, if you have one that you can write to. Tell them where you saved it, and whether it covers this project or all of them.
+- **For the whole team, or when you have no such memory:** offer to add it to the project's agent instructions, the file your project already uses, such as `AGENTS.md` or `CLAUDE.md`. Add it only if the user wants that.
 
 ## More
 

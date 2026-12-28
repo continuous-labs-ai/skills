@@ -10,7 +10,9 @@ These skills teach coding agents to use Continuous products. Each skill follows 
 
 ## Install
 
-Every skill needs a Continuous API key in `CONTINUOUS_API_KEY`. Create one in [the Continuous app](https://app.continuouslabs.ai) under **Settings**, then **API keys**. Signing up needs no card and comes with [free credit](https://docs.continuouslabs.ai/plans). The [Continuous docs](https://docs.continuouslabs.ai) cover the API in full.
+Nothing to install. Nothing to keep running. Press Allow. The cloud runs at Continuous, not on your machine. The first time, your agent shows you a link and a code: sign up or sign in, check the code and press **Allow**. Signing up needs no card and comes with [free credit](https://docs.continuouslabs.ai/plans).
+
+Your agent needs the skill, `curl`, `jq` and the AWS CLI. In CI, set `CONTINUOUS_API_KEY` to a key from [the Continuous app](https://app.continuouslabs.ai), under **Settings**, then **API keys**. The [Continuous docs](https://docs.continuouslabs.ai) cover the API in full.
 
 | Agent | Install |
 | --- | --- |
