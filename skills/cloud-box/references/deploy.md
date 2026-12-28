@@ -70,6 +70,7 @@ bash "$SKILL_DIR/scripts/terraform.sh" plan   # then apply -auto-approve, output
 - Never let Terraform migrate or copy state: do not answer yes to that, and never use `-migrate-state` or `-force-copy`.
 - The state goes in a bucket in the Cloud Box, so a Snapshot saves it with the resources, and a fresh clone plans only what changed.
 - In a Cloud Box started from a Snapshot, some addresses differ, such as those of load balancers and ECR repositories, so the first plan changes the values that hold them. Read that plan before you apply it. If it destroys something that your change does not explain, stop and tell the user.
+- Charts and images on `public.ecr.aws` are public, and the real registry refuses a login with a token from a Cloud Box. If the project logs in there, propose leaving out `repository_username` and `repository_password` in `helm_release`, and the Helm provider's `registries` block for it.
 - Terraform does not notice the new URL of an SQS queue. If the project passes that URL to something else, recreate the queue: `apply -replace=aws_sqs_queue.NAME`.
 
 ### Update an outdated project
