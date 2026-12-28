@@ -140,13 +140,13 @@ Save a Snapshot before you try something that may break the Cloud Box. When it d
 1. Save the Cloud Box as [above](#save-a-snapshot), with only a name, `-d '{"name": "before-the-change"}'`, so that it does not become the project's Snapshot. Delete it when you are done, unless the user wants to keep it.
 2. Run `use_box` in the same shell, and stop if it fails. Then try the change, with the endpoint given as in [Use the Cloud Box](#use-the-cloud-box): delete, redeploy, or run the migration. For `terraform destroy`, the state must be the Cloud Box's own, never one that a real deploy uses.
 3. To go back, [create a Cloud Box](#create-a-cloud-box) with `SNAPSHOT_ID="$SAVED_SNAPSHOT_ID"`, a new `CREATE_KEY`, and `RESTORED_BOX_ID` in place of `BOX_ID`, which still names the broken one. It has a new ID, address, and credential, so run `use_box "$RESTORED_BOX_ID"`.
-4. Delete the broken Cloud Box, `$BOX_ID`. Everything is back in `$RESTORED_BOX_ID`, so keep that one until you are done.
+4. Delete the broken Cloud Box, `$BOX_ID`. Then go on in the restored one: from here on, set `BOX_ID` to its ID, so that the other commands act on it.
 
 To let several agents work at once, start one Cloud Box for each from the same Snapshot. A change in one does not show in the others.
 
 ## Clean up
 
-Delete every Cloud Box you create when the task is done, including after a failure, unless the user wants to keep it: then say that it uses credit while it runs. Delete it last, after your checks have passed, so you do not need to start another one to retry a step. A Cloud Box keeps running, and its credential stays valid, until it is stopped or deleted. This deletes the one in `BOX_ID`, so check that it holds the ID you mean, and do the same for `RESTORED_BOX_ID`:
+Delete every Cloud Box you create when the task is done, including after a failure, unless the user wants to keep it: then say that it uses credit while it runs. Delete it last, after your checks have passed, so you do not need to start another one to retry a step. A Cloud Box keeps running, and its credential stays valid, until it is stopped or deleted. This deletes the one in `BOX_ID`, so check first that it holds the ID you mean, not one the user wants to keep. Repeat it for every other ID you wrote down:
 
 ```bash
 cb -X DELETE "$API/v1/cloud-boxes/$BOX_ID" && echo "deleted $BOX_ID"   # works in any status
