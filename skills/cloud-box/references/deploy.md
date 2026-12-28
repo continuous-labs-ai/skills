@@ -11,6 +11,7 @@ Read the project for these before you deploy. Where it needs one, use the other 
   - Or use `aws ssm send-command` with `AWS-RunShellScript`, or `aws ssm start-session`, on Amazon Linux or Ubuntu. The instance needs a role with `AmazonSSMManagedInstanceCore`.
   - `ssh` works only through Session Manager (`AWS-StartSSHSession` in a `ProxyCommand`), and for now only on Amazon Linux 2023, as `ec2-user`.
   - Call a web server at its [public address](../SKILL.md#work-with-what-is-in-the-cloud-box).
+- **Packer can build in the user's real AWS account.** Its Amazon plugin ignores `AWS_ENDPOINT_URL` before version 1.8.0, and in every version for the `amazon-instance` and `amazon-chroot` builders. Run neither an older plugin nor those builders, and no template that names a `profile`, keys or `assume_role`.
 - **Never put real cloud keys in a Cloud Box**, in a function's or container's settings or on an instance. A program in it could use them on the real account.
 - **Plain `http://` to the internet** is refused; `https://` works. So `apt-get` fails with the usual Debian and Ubuntu sources, and `yum` fails on Amazon Linux 2. Use Amazon Linux 2023, or a container image that already has the packages.
 - **User data that is `#cloud-config`** is ignored without an error, except its `bootcmd`. Write it as a shell script that starts with `#!`.
