@@ -23,7 +23,7 @@ Read the project for these before you deploy. Where it needs one, use the other 
 
 ## ssh and Packer through Session Manager
 
-This works on Amazon Linux 2023 (`ec2-user`) and Ubuntu 22.04 (`ubuntu`), and needs no inbound rule. As on AWS, it needs:
+This works on Amazon Linux 2023 (`ec2-user`) and Ubuntu 22.04 and 24.04 (`ubuntu`), and needs no inbound rule. As on AWS, it needs:
 
 - AWS's `session-manager-plugin` on the user's machine. If it is missing, ask the user to install it.
 - An instance profile whose role has `AmazonSSMManagedInstanceCore`.
