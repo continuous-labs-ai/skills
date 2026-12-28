@@ -6,7 +6,7 @@ Read this when a task deploys infrastructure or an application to a Cloud Box, o
 
 Read the project for these before you deploy. Where it needs one, use the other way, or tell the user before you start.
 
-- **Never connect from outside to an instance's public IP or public DNS name**, as SSH, Ansible, Packer, and Terraform's `remote-exec` and `file` provisioners do. Outside the Cloud Box, they can lead to a stranger's server, which would get any keys or files you send. `terraform.sh` does not stop provisioners, so read the project for them first. Instead:
+- **You can't reach an instance's public IP or public DNS name from outside the Cloud Box**, for example with SSH, Ansible, Packer, or Terraform's `remote-exec` and `file` provisioners. `terraform.sh` does not stop provisioners, so read the project for them first. Instead:
   - Run commands with a shell script in user data.
   - Or use `aws ssm send-command` with `AWS-RunShellScript`, or `aws ssm start-session`, on Amazon Linux or Ubuntu. The instance needs a role with `AmazonSSMManagedInstanceCore`.
   - `ssh` works only through Session Manager (`AWS-StartSSHSession` in a `ProxyCommand`), and for now only on Amazon Linux 2023, as `ec2-user`.
