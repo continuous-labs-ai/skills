@@ -4,10 +4,13 @@
 # It sets every endpoint that the installed provider knows, so no service is left on the real cloud.
 set -euo pipefail
 
+case "${AWS_ENDPOINT_URL:-}" in
+  '' | *use-box-failed.invalid*) echo "This shell has no Cloud Box: run use_box first." >&2; exit 1 ;;
+esac
 rm -f cloudbox_override.tf   # an earlier one with a wrong alias would stop Terraform here
 schema=$(terraform providers schema -json)
 override=$(for alias in "" "$@"; do
-  jq -er --arg alias "$alias" --arg url "${AWS_ENDPOINT_URL:?run use_box first}" --arg sqs "${AWS_ENDPOINT_URL_SQS:-$AWS_ENDPOINT_URL}" '
+  jq -er --arg alias "$alias" --arg url "$AWS_ENDPOINT_URL" --arg sqs "${AWS_ENDPOINT_URL_SQS:-$AWS_ENDPOINT_URL}" '
     .provider_schemas | to_entries[] | select(.key | endswith("/hashicorp/aws")) | .value.provider.block
     | "provider \"aws\" {",
       (if $alias == "" then empty else "  alias = \"\($alias)\"" end),
