@@ -30,15 +30,16 @@ start() {
   fi
   jq --argjson now "$(date +%s)" '{device_code, ends_at: ($now + .expires_in)}' <<<"$request" >"$dir/connect-$code.json" || stop "Cannot write to $dir."
   cat <<MESSAGE
-Show the person this now, before you wait:
-
+Before you wait, write the person the message between the two ===== lines, word for word. The lines and the rest are for you.
+===== The message for the person begins =====
 I need my own cloud for this. To give me one, open this link and press Allow:
 
 $(field verification_uri_complete <<<"$request")
 
 Check that the page shows the code $code. If it shows another code, do not allow it.
 New to Continuous? Sign up from the same link: you need no card, and you get free credit. The link works for 10 minutes.
-
+===== The message for the person ends =====
+Only if you must end your turn before they can see it, add: "Write back here when you have pressed Allow, and I will go on."
 Then run: bash "$0" wait $code
 MESSAGE
 }
