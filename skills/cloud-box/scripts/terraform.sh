@@ -12,16 +12,25 @@ stop() { echo "Terraform did not run. $1" >&2; exit 1; }
 case "${AWS_ENDPOINT_URL:-}" in
   '' | *use-box-failed.invalid*) stop "This shell has no Cloud Box: run use_box first." ;;
 esac
+# Only commands that use the provider blocks of this folder and its modules, which the settings below cover.
 case "${1:-}" in
-  '' | -*) stop "Name the command first, such as plan, and run this in the folder to plan in." ;;
-  init) stop "Leave init out: each run does it by itself." ;;
+  plan | apply | destroy | refresh)
+    for arg in "${@:2}"; do
+      case "$arg" in
+        -*) ;;
+        *) stop "It does not take \"$arg\": write options as -var=NAME=VALUE. A saved plan can hold a real deploy's settings, so use apply without one." ;;
+      esac
+    done ;;
+  output | show | state | import | validate) ;;
+  *) stop "Give one of these first: plan, apply, destroy, refresh, output, show, state, import, validate. Run it in the folder to plan in." ;;
 esac
+case " $* " in *" -config"* | *" --config"*) stop "It does not take -config, which reads another folder." ;; esac
 # A real deploy's settings must not come along, and no command here may find the person's own AWS keys.
 for name in TF_WORKSPACE TF_DATA_DIR ${!TF_CLI_ARGS@}; do
   [ -z "${!name:-}" ] || echo "Ignored here: $name" >&2
   unset "$name"
 done
-unset AWS_PROFILE AWS_DEFAULT_PROFILE AWS_ROLE_ARN AWS_WEB_IDENTITY_TOKEN_FILE
+unset AWS_PROFILE AWS_DEFAULT_PROFILE AWS_ROLE_ARN AWS_WEB_IDENTITY_TOKEN_FILE AWS_CONTAINER_CREDENTIALS_FULL_URI AWS_CONTAINER_CREDENTIALS_RELATIVE_URI
 export AWS_CONFIG_FILE=/dev/null AWS_SHARED_CREDENTIALS_FILE=/dev/null AWS_EC2_METADATA_DISABLED=true
 version=$(terraform version -json | jq -r .terraform_version)
 jq -en --arg v "$version" '$v | split(".") | map(tonumber? // 0) | .[0:2] >= [1, 6]' >/dev/null ||
@@ -51,11 +60,18 @@ s3() { aws --endpoint-url "$AWS_ENDPOINT_URL" --region us-east-1 s3api "$@" --bu
 s3 head-bucket >/dev/null 2>&1 || s3 create-bucket >/dev/null || stop "The Cloud Box did not make the bucket for the state."
 # Terraform merges override files over the project in the order of their names, so this one must be the last.
 override=zzz_cloudbox_override.tf
-check_last() {  # check_last FOLDER
-  local last
-  last=$(cd "$1" && find . -maxdepth 1 \( -name '*_override.tf' -o -name '*_override.tf.json' \) | LC_ALL=C sort | tail -n 1)
+check() {  # check FOLDER: stop unless the override can be written there, in the copy, and is the last one
+  local real last
+  real=$(cd "$1" && pwd -P)
+  case "$real/" in
+    "$copy"/*) ;;
+    *) stop "The project links to $real, outside its own folder, so the settings for the Cloud Box cannot go there." ;;
+  esac
+  [ ! -L "$1/$override" ] && [ ! -L "$1/.terraform.lock.hcl" ] || stop "$override or .terraform.lock.hcl is a link in $1: make it a file."
+  last=$(cd "$1" && { find . -maxdepth 1 \( -name '*_override.tf' -o -name '*_override.tf.json' \); echo "./$override"; } | LC_ALL=C sort | tail -n 1)
   [ "$last" = "./$override" ] || stop "Terraform would apply the project's own ${last#./} last, after the settings for the Cloud Box. Give that file a name that sorts before $override."
 }
+check .
 cat >"$override" <<END
 terraform {
   backend "s3" {
@@ -67,15 +83,14 @@ terraform {
   }
 }
 END
-check_last .
 export TF_PLUGIN_CACHE_DIR="${TF_PLUGIN_CACHE_DIR:-$cache/providers}" TF_PLUGIN_CACHE_MAY_BREAK_DEPENDENCY_LOCK_FILE=true
 log=$(terraform init -input=false -no-color 2>&1) || stop "terraform init failed:
 $log"
 
 # What the project uses, as Terraform sees it: "MODULE|PROVIDER|ALIAS" for each provider block in use.
 graph=$(terraform graph -type=plan)
-used=$(jq -Rr 'capture("\\[root\\] (?<m>.*)provider\\[\\\\\"(?<p>[^\\\\]*)\\\\\"\\](?<a>[^\" ]*)\" \\[label")
-  | "\(.m)|\(.p)|\(.a | ltrimstr("."))"' <<<"$graph" | sort -u)
+used=$(jq -Rr 'select(test("provider\\[.*\" \\[label") and (contains(" (close)\" [label") | not)) | capture("\\[root\\] (?<m>.*)provider\\[\\\\\"(?<p>[^\\\\]*)\\\\\"\\](?<a>[^\" ]*)\" \\[label") // error("not understood")
+  | "\(.m)|\(.p)|\(.a | ltrimstr("."))"' <<<"$graph" | sort -u) || stop "It could not read which providers the project uses."
 others=$(jq -Rrn --arg graph "$graph" --arg allowed "${ALLOW_PROVIDERS:-}" '
   [inputs | split("|")[1] // empty] + (if $graph | contains("data.terraform_remote_state.") then ["terraform_remote_state"] else [] end)
   | map(select(test("^terraform\\.io/builtin/|/hashicorp/(aws|random|null|local|template|archive|tls|time|external|http|cloudinit)$") | not)
@@ -84,13 +99,13 @@ others=$(jq -Rrn --arg graph "$graph" --arg allowed "${ALLOW_PROVIDERS:-}" '
 [ -z "$others" ] || stop "This project also uses: $others. Only the AWS provider goes to the Cloud Box, so these could reach something real. Check where they go and ask the user. If that is fine, set ALLOW_PROVIDERS=\"$others\"."
 
 schema=.terraform/cloudbox-schema.json
-settings() {  # settings NAME ALIAS: an override for each setting that the installed version knows
-  jq -er --arg name "$1" --arg alias "$2" --arg url "$AWS_ENDPOINT_URL" --arg sqs "${AWS_ENDPOINT_URL_SQS:-$AWS_ENDPOINT_URL}" '
+settings() {  # settings ALIAS: an override for each setting that the installed version knows
+  jq -er --arg alias "$1" --arg url "$AWS_ENDPOINT_URL" --arg sqs "${AWS_ENDPOINT_URL_SQS:-$AWS_ENDPOINT_URL}" '
     ["region", "max_retries", "retry_mode", "token_bucket_rate_limiter_capacity", "http_proxy", "https_proxy", "no_proxy",
      "custom_ca_bundle", "user_agent", "tag_policy_compliance", "skip_region_validation", "skip_metadata_api_check",
      "s3_use_path_style"] as $keep
     | .provider_schemas | to_entries[] | select(.key | endswith("/hashicorp/aws")) | .value.provider.block
-    | "provider \"\($name)\" {",
+    | "provider \"aws\" {",
       (if $alias == "" then empty else "  alias = \"\($alias)\"" end),
       (.attributes | keys[] | select(. as $a | $keep | index($a) | not) | "  \(.) = null"),
       "  s3_use_path_style = true",
@@ -110,14 +125,24 @@ while IFS='|' read -r module provider alias; do
   dir=.
   [ -z "$module" ] || dir=$(jq -er --arg m "$module" '($m | ltrimstr("module.") | rtrimstr(".") | split(".module.") | join(".")) as $key
     | .Modules[] | select(.Key == $key) | .Dir' .terraform/modules/modules.json)
-  # The name the project gives the provider, which is almost always "aws".
-  name=$(cat "$dir"/*.tf 2>/dev/null | jq -Rrs '[match("([A-Za-z0-9_-]+)\\s*=\\s*\\{[^{}]*source\\s*=\\s*\"([a-z.]+/)?hashicorp/aws\"").captures[0].string][0] // "aws"')
-  block=$(settings "$name" "$alias")
+  check "$dir"
+  block=$(settings "$alias")
   case $(cat "$dir/$override" 2>/dev/null) in   # two modules can share a folder
     *"$block"*) ;;
     *) printf '%s\n' "$block" >>"$dir/$override" ;;
   esac
-  check_last "$dir"
 done <<<"$used"
+
+# Terraform itself says whether the overrides fit. An alias that is not there is an error, and another local name than
+# "aws" for this provider is only a warning, but the override would then miss the real block.
+result=$(terraform validate -json) || true
+problems=$(jq -r '.diagnostics[] | select(.severity == "error" or .summary == "Duplicate required provider") | "\(.summary): \(.detail)"' <<<"$result")
+case "$problems" in
+  '') jq -e .valid <<<"$result" >/dev/null || stop "terraform validate failed." ;;
+  *"Duplicate required provider"*) stop "The project must call the AWS provider \"aws\" in required_providers. $problems" ;;
+  *) stop "The project is not valid with the settings for the Cloud Box:
+$problems" ;;
+esac
+[ "$(terraform graph -type=plan)" = "$graph" ] || stop "The settings for the Cloud Box changed what the project uses."
 
 terraform "$@"

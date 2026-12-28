@@ -20,7 +20,7 @@ Never run Terraform in the project's own folder: its state, its backend, and the
 bash "$SKILL_DIR/scripts/terraform.sh" plan   # then apply -auto-approve, output, destroy, and so on
 ```
 
-- The copy has the project as it is on disk, with changes that are not committed and files that git ignores, but not its state. A file that Terraform writes there goes with it, so give `-out` a full path.
+- The copy has the project as it is on disk, with changes that are not committed and files that git ignores, but not its state. A file that Terraform writes there goes with it.
 - When the script stops, do what its message says, and never run Terraform another way instead. It stops, for example, when the project uses a provider that could change something real, such as `cloudflare`.
 - It does not cover commands that Terraform runs itself, in `local-exec` or an `external` data source. Read them first: they can hold keys or addresses of their own.
 - Never let Terraform migrate or copy state: do not answer yes to that, and never use `-migrate-state` or `-force-copy`.
