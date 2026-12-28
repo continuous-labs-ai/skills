@@ -10,7 +10,7 @@ These skills teach coding agents to use Continuous products. Each skill follows 
 
 | Skill | What it does |
 | --- | --- |
-| [cloud-box](skills/cloud-box/SKILL.md) | Gives an agent its own cloud to deploy to, break, and bring back from a Snapshot, without touching a real cloud account. |
+| [cloud-box](skills/cloud-box/SKILL.md) | Gives an agent its own cloud to deploy to, break, and bring back from a Snapshot, without using a real cloud account. |
 
 ## Install
 

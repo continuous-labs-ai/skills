@@ -2,6 +2,22 @@
 
 Read this when a task deploys infrastructure or an application to a Cloud Box, or tests an application against one. It covers what differs from deploying to AWS. It uses Setup, `use_box`, Snapshots, and public addresses from [SKILL.md](../SKILL.md).
 
+## What does not work yet, and what to do instead
+
+Read the project for these before you deploy. Where it needs one, use the other way, or tell the user before you start.
+
+- **Never connect from outside to an instance's public IP or public DNS name**, as SSH, Ansible, and Terraform's `remote-exec` and `file` provisioners do. Outside the Cloud Box, they can lead to a stranger's server, which would get any keys or files you send. `terraform.sh` does not stop provisioners, so read the project for them first. Instead:
+  - Run commands with a shell script in user data.
+  - Or use `aws ssm send-command` with `AWS-RunShellScript`, or `aws ssm start-session`, on Amazon Linux or Ubuntu. The instance needs a role with `AmazonSSMManagedInstanceCore`.
+  - `ssh` works only through Session Manager (`AWS-StartSSHSession` in a `ProxyCommand`), and for now only on Amazon Linux 2023, as `ec2-user`.
+  - Call a web server at its [public address](../SKILL.md#work-with-what-is-in-the-cloud-box).
+- **Never put real cloud keys in a Cloud Box**, in a function's or container's settings or on an instance. A program in it could use them on the real account.
+- **Plain `http://` to the internet** is refused; `https://` works. So `apt-get` fails with the usual Debian and Ubuntu sources, and `yum` fails on Amazon Linux 2. Use Amazon Linux 2023, or a container image that already has the packages.
+- **User data that is `#cloud-config`** is ignored without an error, except its `bootcmd`. Write it as a shell script that starts with `#!`.
+- **EKS Auto Mode** starts no nodes, so pods stay `Pending`. Use a managed node group or a Fargate profile.
+- **AWS Marketplace images:** a search can find one, but it is a stand-in without the vendor's software. Install the software on Amazon Linux 2023, or tell the user.
+- **Docker in CodeBuild:** the AWS build images have no `docker` here, also in privileged mode. Build the image where you are, and push it to the Cloud Box's ECR.
+
 ## Deploy infrastructure
 
 Use the same tool and code that deploy to AWS, against a Cloud Box created from the `aws` catalog Snapshot (an empty AWS account).
