@@ -67,15 +67,15 @@ SNAPSHOT_ID=$(cb "$API/v1/cloud-box-snapshots?source=catalog" \
   | jq -er 'first(.data[] | select(.name == "aws")) | .id')
 ```
 
-- **Starting where this project left off:** look for the project's own Snapshot first, by its `project` metadata: the repository's owner and name, such as `acme/shop`. Never use the remote URL, which can hold a password. The filter lists newest first, and only `ready` Snapshots:
+- **Starting where this project left off:** look for the project's own Snapshot, by its `project` metadata: the repository's owner and name, such as `acme/shop`. Never use the remote URL, which can hold a password. Take the newest one saved from a commit in your checkout's history. Any other holds changes that your code lacks, and Terraform would plan to destroy them:
 
 ```bash
-SNAPSHOT=$(cb -G "$API/v1/cloud-box-snapshots" --data-urlencode source=box \
-  --data-urlencode "metadata[project]=$PROJECT" --data-urlencode limit=1 | jq -ec '.data[0] // empty') \
-  && SNAPSHOT_ID=$(jq -r .id <<<"$SNAPSHOT") && jq -r '"saved from commit \(.metadata.commit)"' <<<"$SNAPSHOT"
+SNAPSHOT_ID=$(cb -G "$API/v1/cloud-box-snapshots" --data-urlencode source=box --data-urlencode "metadata[project]=$PROJECT" \
+  | jq -r '.data[] | "\(.id) \(.metadata.commit)"' | while read -r id commit; do   # a shallow clone needs `git fetch --unshallow` first
+    git merge-base --is-ancestor "$commit" HEAD 2>/dev/null && echo "saved from $commit" >&2 && echo "$id" && break; done)
 ```
 
-Tell the user which commit it came from, and deploy the current code over it. If nothing matches, or that deploy fails, start from `aws`. For another saved state, filter by the metadata it was saved with. Never pick by name, or by "newest" alone: other people save Snapshots in the same workspace.
+Tell the user which commit it came from, and deploy the current code over it. If none fits, or that deploy fails, say so and start from `aws`. When the user asked for one saved state and it is missing, ask before you start from another. Never pick by name: other people save Snapshots in the same workspace.
 
 ## Create a Cloud Box
 
@@ -119,7 +119,7 @@ cb "$API/v1/cloud-boxes/$BOX_ID/public-addresses?limit=200" | jq -r '.data[] | "
 
 ## Save a Snapshot
 
-Save a Cloud Box so later Cloud Boxes can start from its state. A running Cloud Box keeps running while it saves; a stopped one saves the state its stop kept. Once the project is deployed from a commit and its checks pass, save it with `project` and `commit`, so that the next agent [starts there](#pick-a-snapshot). With Terraform, first [keep its state in the Cloud Box](references/deploy.md#keep-terraforms-state-in-the-cloud-box):
+Save a Cloud Box so later Cloud Boxes can start from its state. A running Cloud Box keeps running while it saves; a stopped one saves the state its stop kept. Before the first save, unless the user asked for it, ask: "I can save this Cloud Box, so that the next agent starts from here. The saved copy holds the project's settings, passwords included, and everyone in your Continuous workspace can open it. Save it?" Save only after a yes, and remember it with the answer to the [closing question](#offer-to-keep-using-it). Save the project's Snapshot only after you deployed a clean checkout of the default branch and its checks passed, and not when one with this commit exists. Do it in the project's folder, not in [Terraform's copy](references/deploy.md#run-terraform-in-a-copy-of-the-project):
 
 ```bash
 SAVE_KEY="save-$(date +%s)-$RANDOM"   # one per save; reuse it only to retry this save
@@ -127,9 +127,9 @@ SAVED_SNAPSHOT_ID=$(cb_wait -X POST "$API/v1/cloud-boxes/$BOX_ID/snapshot" -H "I
   -d "$(jq -n --arg p "$PROJECT" --arg c "$(git rev-parse HEAD)" '{name: $p, metadata: {project: $p, commit: $c}}')" | jq -er .id)
 ```
 
-Save answers 201 with the Snapshot once it is `ready`. A failed save answers 500 `save_failed`: save again with a new key. The Snapshot outlives the Cloud Box and is visible to everyone in the workspace, so do not save a Cloud Box that holds real secrets. Terraform's state keeps them in plain text.
+Save answers 201 with the Snapshot once it is `ready`. A failed save answers 500 `save_failed`: save again with a new key. The Snapshot outlives the Cloud Box and is visible to everyone in the workspace, and Terraform's state in it keeps secrets in plain text, so never put real ones in a Cloud Box that you save.
 
-Keep one current Snapshot for each project, because the free plan keeps 5. Once the new one is saved, delete the older one, but only if you saved it yourself, by the ID you wrote down, and its `metadata.project` is this project. Otherwise leave it and tell the user. When two agents save at once, both Snapshots stay, and the newest is used.
+Keep one Snapshot for each project, because the free plan keeps 5. After the save, delete the Cloud Boxes you started from the older one, and then the older one itself, if you saved it and its `metadata.project` is this project. If someone else saved it, ask the user first, with its name, date and commit: a yes covers that one only. At the limit, a save answers 429 `box_quota_exceeded`: show the user what is there, and ask which may go. If a delete answers 409 `snapshot_in_use`, leave it and say so.
 
 ## Break it and bring it all back
 
@@ -164,7 +164,7 @@ To deploy infrastructure and/or an application to a Cloud Box, or to test an app
 
 ## Offer to keep using it
 
-After the first success, ask the user once, with your result and the project's Snapshot, if you saved one. A success is what the user asked for, done in a Cloud Box and checked: the project runs and its checks pass, or a demo such as the quickstart worked to the end. Never ask after a run that failed, where nobody can answer, as in CI, or when your instructions or memory already answer the question:
+After the first success, ask the user once, with your result. A success is what the user asked for, done in a Cloud Box and checked: the project runs and its checks pass, or a demo such as the quickstart worked to the end. Never ask after a run that failed, where nobody can answer, as in CI, or when your instructions or memory already answer the question:
 
 > Want me to use a Cloud Box from now on? I can remember it for you, or add it to this project's agent instructions for everyone.
 

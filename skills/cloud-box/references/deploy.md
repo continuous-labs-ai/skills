@@ -7,49 +7,37 @@ Read this when a task deploys infrastructure or an application to a Cloud Box, o
 Use the same tool and code that deploy to AWS, against a Cloud Box created from the `aws` catalog Snapshot (an empty AWS account).
 
 - Run `use_box "$BOX_ID"` in the same shell before every plan, apply, or deploy. If it fails, stop.
-- **Terraform**: the AWS provider reads `AWS_ENDPOINT_URL` from 5.35.0 on. [Older ones](#terraform-aws-provider-before-5350) need a step first. No provider block, aliases included, may set `profile`, `assume_role`, `endpoints`, or keys: each overrides the Cloud Box's settings. When `AWS_ENDPOINT_URL` has no path, also set `s3_use_path_style = true`. Never share a state backend with real deploys.
+- **Terraform**: the AWS provider reads `AWS_ENDPOINT_URL` from 5.35.0 on. [Older ones](#terraform-aws-provider-before-5350) need a step first. No provider block, aliases included, may set `profile`, `assume_role`, `endpoints`, or keys: each overrides the Cloud Box's settings. When `AWS_ENDPOINT_URL` has no path, also set `s3_use_path_style = true`. Always [run it in a copy of the project](#run-terraform-in-a-copy-of-the-project).
 - **CloudFormation, SAM, and CDK**: a current CLI reads `AWS_ENDPOINT_URL`; otherwise pass `--endpoint-url "$AWS_ENDPOINT_URL"`.
 - **Container images** go to the Cloud Box's own ECR: `aws --endpoint-url "$AWS_ENDPOINT_URL" ecr get-login-password | docker login --username AWS --password-stdin <registry>`, where `<registry>` is the host of the repository's `repositoryUri`. Run `docker logout <registry>` when you are done. Workloads in the Cloud Box may name the registry by another host: to roll a new image, keep the name a workload already uses and change only its tag.
 - **Save the result** as a Snapshot, as in [Save a Snapshot](../SKILL.md#save-a-snapshot). Later Cloud Boxes can then start with the infrastructure (and any seed data) in place; find it as in [Pick a Snapshot](../SKILL.md#pick-a-snapshot). Each copy has its own ECR repository URIs and load balancer DNS names, so push images and deploy the backend in each Cloud Box, not before the save.
 
-### Keep Terraform's state in the Cloud Box
+### Run Terraform in a copy of the project
 
-Then a Snapshot saves the state with the resources, and a fresh clone plans only what changed. Without it, the next agent plans to create everything again. This needs Terraform 1.6 or later. In the folder you plan in, in every new shell after `use_box`:
+Never run Terraform in the project's own folder: its state and its backend belong to a real deploy. Make a copy, and plan and apply there. Set `SKILL_DIR` to this skill's folder. If you have only this page, download [the script](https://raw.githubusercontent.com/continuous-labs-ai/skills/main/skills/cloud-box/scripts/terraform-copy.sh), read it, and run that. After `use_box`, in the folder you plan in:
 
 ```bash
-export TF_DATA_DIR="$CB_DIR/$BOX_ID.terraform"   # not .terraform, which a real deploy uses
-s3() { aws --endpoint-url "$AWS_ENDPOINT_URL" --region us-east-1 s3api "$@" --bucket cloud-box-terraform-state; }
-s3 head-bucket >/dev/null 2>&1 || s3 create-bucket >/dev/null
-cat >cloudbox_state_override.tf <<EOF
-terraform {
-  backend "s3" {
-    bucket    = "cloud-box-terraform-state"
-    key       = "$(git rev-parse --show-prefix)terraform.tfstate"
-    region    = "us-east-1"
-    endpoints = { s3 = "$AWS_ENDPOINT_URL", sts = "$AWS_ENDPOINT_URL" }
-  }
-}
-EOF
-terraform init -input=false
+dir=$(bash "$SKILL_DIR/scripts/terraform-copy.sh" "$BOX_ID") && cd "$dir" && terraform plan
 ```
 
-In a Cloud Box started from a Snapshot, first apply the commit it was saved from, unchanged, because some addresses differ in each copy, such as those of load balancers and ECR repositories. Then the plan for the current code shows only what changed. Terraform does not notice the new URL of an SQS queue. If the project passes that URL to something else, recreate the queue: `terraform apply -replace=aws_sqs_queue.NAME`.
-
-The file replaces the project's own backend, so nothing reads or writes the state of a real deploy. Delete it when you are done, and never commit it: `rm cloudbox_state_override.tf`. State can hold secrets, such as a generated database password, and everyone in the workspace can start a Cloud Box from the Snapshot and read them.
+- The copy has the project as it is on disk, with changes that are not committed and files that git ignores, but not its state. Edit the project, never the copy, and run the script again after each edit.
+- Never let Terraform migrate or copy state: do not answer yes to that, and never use `-migrate-state` or `-force-copy`.
+- The state goes in a bucket in the Cloud Box, so a Snapshot saves it with the resources, and a fresh clone plans only what changed.
+- In a Cloud Box started from a Snapshot, some addresses differ, such as those of load balancers and ECR repositories, so the first plan changes the values that hold them. Read that plan before you apply it. If it destroys something that your change does not explain, stop and tell the user.
+- Terraform does not notice the new URL of an SQS queue. If the project passes that URL to something else, recreate the queue: `terraform apply -replace=aws_sqs_queue.NAME`.
 
 ### Terraform AWS provider before 5.35.0
 
 These versions call the real cloud, not the Cloud Box: up to 5.26 for every service, and from 5.27 to 5.34 for many of them. The calls fail there with an error such as `InvalidClientTokenId`, because the Cloud Box's key is not valid, or they change a real account if the project sets its own credentials. The version is in `terraform version`, after `terraform init`. If it is older:
 
-1. Set `SKILL_DIR` to this skill's folder. If you have only this page, download [the script](https://raw.githubusercontent.com/continuous-labs-ai/skills/main/skills/cloud-box/scripts/terraform-endpoints.sh), read it, and run that. Run it in the folder you plan in, after `use_box`, with the alias of each aliased `aws` provider block, if any:
+1. Set `SKILL_DIR` to this skill's folder. If you have only this page, download [the script](https://raw.githubusercontent.com/continuous-labs-ai/skills/main/skills/cloud-box/scripts/terraform-endpoints.sh), read it, and run that. Run it in the copy's folder, after `use_box`, with the alias of each aliased `aws` provider block, if any:
 
    ```bash
    bash "$SKILL_DIR/scripts/terraform-endpoints.sh"   # or: ... terraform-endpoints.sh west east
    ```
 
-   It writes `cloudbox_override.tf`, which Terraform merges over the project's provider blocks. If a module has its own `aws` provider block, copy the file into its folder and keep only the blocks that the module has. Run it again for each new Cloud Box, whose address differs.
+   It writes `cloudbox_override.tf`, which Terraform merges over the project's provider blocks. If a module has its own `aws` provider block, copy the file into its folder and keep only the blocks that the module has. Run it again in each new copy.
 2. Plan, apply, and destroy as usual.
-3. Delete the file and its copies when you are done, and never commit them: `rm cloudbox_override.tf`.
 
 Do not upgrade the provider to avoid this, even if the project's version constraint allows it: that changes the project. Tell the user if you think it should be upgraded.
 
