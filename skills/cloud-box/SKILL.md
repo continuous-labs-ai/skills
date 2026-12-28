@@ -24,12 +24,12 @@ Set `SKILL_DIR` to this skill's folder, and start every command with this line, 
 . "$SKILL_DIR/scripts/setup.sh"   # defines API, cb, cb_wait, use_box, and CB_DIR
 ```
 
-If you have only this page, download the scripts to a folder under your home, not to `/tmp`, where other users can write, and read them first:
+If you have only this page, download the skill's other files to a folder under your home, not to `/tmp`, where other users can write, and read the scripts first. This page's links are paths in that folder:
 
 ```bash
 SKILL_DIR="$HOME/.local/share/continuous/cloud-box"
-for f in setup connect terraform-endpoints; do
-  curl -sSf --create-dirs -o "$SKILL_DIR/scripts/$f.sh" "https://raw.githubusercontent.com/continuous-labs-ai/skills/main/skills/cloud-box/scripts/$f.sh"
+for f in scripts/{setup,connect,terraform-endpoints}.sh references/{deploy,api}.md; do
+  curl -sSf --create-dirs -o "$SKILL_DIR/$f" "https://raw.githubusercontent.com/continuous-labs-ai/skills/main/skills/cloud-box/$f"
 done
 ```
 
