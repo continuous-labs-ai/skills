@@ -58,7 +58,7 @@ Do this only when `[ -n "$(api_key)" ]` fails, or when the API refuses the saved
 
    It returns within about a minute. Exit 0: connected, and `cb` works from now on, with no restart. Exit 2: no answer yet, so run it again. The request ends 10 minutes after the start, and the script then says so with exit 1. On exit 1, from either command, do what the message says.
 
-If a call later answers 401 `auth_invalid`, the key was revoked or is wrong. If it comes from the environment, ask the person to correct or unset it. If it is the saved one, tell the person that your access no longer works and connect again, once. If that key is refused too, stop and tell them. In CI nobody can press Allow: set `CONTINUOUS_API_KEY` from a secret, with a key made in [the Continuous app](https://app.continuouslabs.ai) under **Settings**, then **API keys**. Never ask anyone to paste a key to you.
+If a call later answers 401 `auth_invalid`, the key was revoked or is wrong. If it comes from the environment, ask the person to correct or unset it. If it is the saved one, tell the person that your access no longer works and connect again, once. If that key is refused too, stop and tell them. Where nobody can press Allow, as in CI, do not start a request. Fail, and say how to fix it: set `CONTINUOUS_API_KEY` from a secret, with a key made in [the Continuous app](https://app.continuouslabs.ai) under **Settings**, then **API keys**. Never ask anyone to paste a key to you.
 
 ## Pick a Snapshot
 
