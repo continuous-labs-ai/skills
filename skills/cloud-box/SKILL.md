@@ -90,7 +90,7 @@ BOX_ID=$(cb_wait -X POST "$API/v1/cloud-boxes" -H "Idempotency-Key: $CREATE_KEY"
 - `snapshot_id` is required. `name` and `metadata` are optional; set `metadata` (string keys and values) to say what the Cloud Box is for, so you and others can find it later.
 - Create answers 201 once the Cloud Box is `running`. A Cloud Box that does not start is deleted, and create answers 500 `box_start_failed`: create it again with a new key.
 - A retry with the same `Idempotency-Key` returns the same Cloud Box instead of a second one. If the create fails or you lose its response, retry with the same key to get the ID.
-- Running Cloud Boxes count against the workspace's quota, which other people share. Create only the Cloud Boxes the task needs, and never create them just to probe a limit. When the quota is full, create answers 429 `box_quota_exceeded`, whose `detail` names the limit and current usage: tell the user, and do not delete Cloud Boxes you did not create to make room. When a create is refused, never go on in a real cloud account instead. See [Quotas and limits](https://docs.continuouslabs.ai/api-reference/quotas).
+- Running Cloud Boxes count against the workspace's quota, which other people share. Create only the Cloud Boxes the task needs, and never create them just to probe a limit. When the quota is full, create answers 429 `box_quota_exceeded`: tell the user, and do not delete Cloud Boxes you did not create to make room. When a create is refused, never go on in a real cloud account instead. See [Quotas and limits](https://docs.continuouslabs.ai/api-reference/quotas).
 
 ## Use the Cloud Box
 
@@ -162,7 +162,7 @@ To deploy infrastructure and/or an application to a Cloud Box, or to test an app
 
 ## Offer to keep using it
 
-After the first success, ask the user once, with your result. A success is what the user asked for, done in a Cloud Box and checked: the project runs and its checks pass, or a demo such as the quickstart worked to the end. Never ask after a run that failed, or when your instructions or memory already answer the question:
+After the first success, ask the user once, with your result. A success is what the user asked for, done in a Cloud Box and checked: the project runs and its checks pass, or a demo such as the quickstart worked to the end. Never ask after a run that failed, where nobody can answer, as in CI, or when your instructions or memory already answer the question:
 
 > Want me to use a Cloud Box from now on? I can remember it for you, or add it to this project's agent instructions for everyone.
 

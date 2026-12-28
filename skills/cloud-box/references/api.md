@@ -69,7 +69,7 @@ Use the stable `code` in programs and show `detail` to people. The [Errors](http
 | 409 | `idempotency_conflict` | A request reuses an `Idempotency-Key` with a different request. |
 | 413 | `state_too_large` | Save a Cloud Box whose state is over the state limit. |
 | 429 | `box_quota_exceeded` | Create or start finds the workspace at its limit of running Cloud Boxes. Stop or delete one you created, or tell the user ([Quotas and limits](https://docs.continuouslabs.ai/api-reference/quotas)). Never go on in a real cloud account instead. |
-| 429 | `box_quota_exceeded` | Save finds the workspace at its limit of saved Snapshots, which is 5 on the free plan. Delete one you saved and no longer need, or ask the user which one may go. |
+| 429 | `box_quota_exceeded` | Save finds the workspace at its limit of saved Snapshots, which is 5 on the free plan, Hobby. Delete one you saved and no longer need, or ask the user which one may go. |
 | 500 | `box_start_failed` | The Cloud Box did not start. A create deleted it: create it again with a new key. A start left it stopped. |
 | 500 | `save_failed` | The save failed. Save again with a new `Idempotency-Key`. |
 | 503 | `box_unreachable` | The Cloud Box did not answer a public-addresses call. Retry after a short delay. |
