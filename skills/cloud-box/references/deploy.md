@@ -22,7 +22,7 @@ bash "$SKILL_DIR/scripts/terraform.sh" plan   # then apply -auto-approve, output
 
 - The copy has the project as it is on disk, with changes that are not committed and files that git ignores, but not its state. A file that Terraform writes there goes with it.
 - When the script stops, do what its message says, and never run Terraform another way instead. It stops, for example, when the project uses a provider that could change something real, such as `cloudflare`.
-- It does not cover commands that Terraform runs itself, in `local-exec` or an `external` data source. Read them first: they can hold keys or addresses of their own.
+- It does not cover commands that Terraform runs itself, in `local-exec` or an `external` data source, or a file that the project writes to a full path outside its folder. Read them first: they can hold keys or addresses of their own, or overwrite a file of the user. `~` is an empty folder there.
 - Never let Terraform migrate or copy state: do not answer yes to that, and never use `-migrate-state` or `-force-copy`.
 - The state goes in a bucket in the Cloud Box, so a Snapshot saves it with the resources, and a fresh clone plans only what changed.
 - In a Cloud Box started from a Snapshot, some addresses differ, such as those of load balancers and ECR repositories, so the first plan changes the values that hold them. Read that plan before you apply it. If it destroys something that your change does not explain, stop and tell the user.
