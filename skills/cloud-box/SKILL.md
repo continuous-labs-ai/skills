@@ -5,7 +5,7 @@ license: Apache-2.0
 compatibility: Requires curl 7.76+, jq, network access to the Continuous API, and a Continuous API key in CONTINUOUS_API_KEY.
 metadata:
   author: continuous-labs-ai
-  version: "0.5.5"
+  version: "0.5.6"
 ---
 
 # Cloud Box

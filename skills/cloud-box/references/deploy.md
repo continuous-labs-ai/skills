@@ -28,6 +28,19 @@ bash "$SKILL_DIR/scripts/terraform.sh" plan   # then apply -auto-approve, output
 - In a Cloud Box started from a Snapshot, some addresses differ, such as those of load balancers and ECR repositories, so the first plan changes the values that hold them. Read that plan before you apply it. If it destroys something that your change does not explain, stop and tell the user.
 - Terraform does not notice the new URL of an SQS queue. If the project passes that URL to something else, recreate the queue: `apply -replace=aws_sqs_queue.NAME`.
 
+### Update an outdated project
+
+When something outdated in the project fails here, or AWS refuses it, propose a small update that is also right on AWS and keeps the application doing the same thing. Try it in a copy of the repository first. Then tell the user what changes, why AWS needs it too, and what you tested, and edit the project only after they agree. In CI, only report it. If a change would only help the Cloud Box, do not make it: tell the user what the Cloud Box lacks.
+
+| Outdated | Update |
+| --- | --- |
+| AWS provider before version 4 | `~> 5.35`, and the lock file with it |
+| An AMI ID in the code that is not found: an ID works in one region only, and gets withdrawn | Look up a current image of the same system by owner and name with `aws_ami`, or by its public SSM parameter |
+| EKS version before 1.32 | One in standard support: `aws eks describe-cluster-versions` lists them. A real cluster goes up one minor version at a time |
+| A Lambda runtime for which AWS creates no new functions, such as `nodejs14.x` | A supported version of the same language. For `go1.x`, build for `provided.al2023` |
+| An argument that AWS provider 6 removed, such as `vpc = true` in `aws_eip` | Its replacement, here `domain = "vpc"` |
+| A launch configuration, which AWS refuses to new accounts | A launch template with the same settings |
+
 ## Deploy and test an application
 
 The backend runs in the Cloud Box, on the infrastructure above, deployed as it would be to AWS. Everything else, such as a test suite, a local frontend, or a hosted preview, runs outside and reaches the backend at its load balancer's [public address](../SKILL.md#work-with-what-is-in-the-cloud-box).

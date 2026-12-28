@@ -1,5 +1,5 @@
 {
   "name": "continuous",
-  "version": "0.5.5",
+  "version": "0.5.6",
   "description": "Give your agent its own cloud to test AWS and Terraform work in. Break it. Bring it all back."
 }
