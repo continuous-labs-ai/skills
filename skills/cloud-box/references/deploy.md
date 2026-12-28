@@ -17,7 +17,7 @@ Read the project for these before you deploy. Where it needs one, use the other 
 - **EKS Auto Mode** starts no nodes, so pods stay `Pending`. Use a managed node group or a Fargate profile.
 - **AWS Marketplace images:** a search can find one, but it is a stand-in without the vendor's software. Install the software on Amazon Linux 2023, or tell the user.
 - **Docker in CodeBuild:** the AWS build images have no `docker` here, also in privileged mode. Build the image where you are, and push it to the Cloud Box's ECR.
-- **Bedrock answers** do not come from a real model: a text reply repeats the last user message. Test that the call works, not what it says, and tell the user if the task depends on the answer.
+- **Bedrock answers** do not come from a real model: a text reply repeats the last user message, and no tool is called unless the request forces one, which is not a bug in the app. To test a tool call, name the tool in `toolChoice`; its input is only placeholder values. Test that the call works, not what it says, and tell the user if the task depends on the answer.
 
 ## Deploy infrastructure
 
