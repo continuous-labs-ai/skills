@@ -10,7 +10,32 @@ Use the same tool and code that deploy to AWS, against a Cloud Box created from 
 - **Terraform**: the AWS provider reads `AWS_ENDPOINT_URL` from 5.35.0 on. [Older ones](#terraform-aws-provider-before-5350) need a step first. No provider block, aliases included, may set `profile`, `assume_role`, `endpoints`, or keys: each overrides the Cloud Box's settings. When `AWS_ENDPOINT_URL` has no path, also set `s3_use_path_style = true`. Never share a state backend with real deploys.
 - **CloudFormation, SAM, and CDK**: a current CLI reads `AWS_ENDPOINT_URL`; otherwise pass `--endpoint-url "$AWS_ENDPOINT_URL"`.
 - **Container images** go to the Cloud Box's own ECR: `aws --endpoint-url "$AWS_ENDPOINT_URL" ecr get-login-password | docker login --username AWS --password-stdin <registry>`, where `<registry>` is the host of the repository's `repositoryUri`. Run `docker logout <registry>` when you are done. Workloads in the Cloud Box may name the registry by another host: to roll a new image, keep the name a workload already uses and change only its tag.
-- **Save the result** as a Snapshot, with metadata that identifies the infrastructure code, such as `{"infra": "<git rev-parse HEAD:infra>"}`. Later Cloud Boxes can then start with the infrastructure (and any seed data) in place; find it as in [Pick a Snapshot](../SKILL.md#pick-a-snapshot). Each copy has its own ECR repository URIs and load balancer DNS names, so push images and deploy the backend in each Cloud Box, not before the save.
+- **Save the result** as a Snapshot, as in [Save a Snapshot](../SKILL.md#save-a-snapshot). Later Cloud Boxes can then start with the infrastructure (and any seed data) in place; find it as in [Pick a Snapshot](../SKILL.md#pick-a-snapshot). Each copy has its own ECR repository URIs and load balancer DNS names, so push images and deploy the backend in each Cloud Box, not before the save.
+
+### Keep Terraform's state in the Cloud Box
+
+Then a Snapshot saves the state with the resources, and a fresh clone plans only what changed. Without it, the next agent plans to create everything again. This needs Terraform 1.6 or later. In the folder you plan in, in every new shell after `use_box`:
+
+```bash
+export TF_DATA_DIR="$CB_DIR/$BOX_ID.terraform"   # not .terraform, which a real deploy uses
+s3() { aws --endpoint-url "$AWS_ENDPOINT_URL" --region us-east-1 s3api "$@" --bucket cloud-box-terraform-state; }
+s3 head-bucket >/dev/null 2>&1 || s3 create-bucket >/dev/null
+cat >cloudbox_state_override.tf <<EOF
+terraform {
+  backend "s3" {
+    bucket    = "cloud-box-terraform-state"
+    key       = "$(git rev-parse --show-prefix)terraform.tfstate"
+    region    = "us-east-1"
+    endpoints = { s3 = "$AWS_ENDPOINT_URL", sts = "$AWS_ENDPOINT_URL" }
+  }
+}
+EOF
+terraform init -input=false
+```
+
+In a Cloud Box started from a Snapshot, first apply the commit it was saved from, unchanged, because some addresses differ in each copy, such as those of load balancers and ECR repositories. Then the plan for the current code shows only what changed. Terraform does not notice the new URL of an SQS queue. If the project passes that URL to something else, recreate the queue: `terraform apply -replace=aws_sqs_queue.NAME`.
+
+The file replaces the project's own backend, so nothing reads or writes the state of a real deploy. Delete it when you are done, and never commit it: `rm cloudbox_state_override.tf`. State can hold secrets, such as a generated database password, and everyone in the workspace can start a Cloud Box from the Snapshot and read them.
 
 ### Terraform AWS provider before 5.35.0
 
