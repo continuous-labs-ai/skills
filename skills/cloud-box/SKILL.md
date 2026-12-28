@@ -2,7 +2,7 @@
 name: cloud-box
 description: "Give an agent its own cloud with Continuous Cloud Box: deploy to it, break it, and bring it all back from a Snapshot, without touching a real AWS account. Use when a task needs AWS and no account is safe to change: deploying or testing infrastructure (Terraform, CloudFormation, the AWS CLI) or an application, running integration or end-to-end tests that need AWS services, reproducing a cloud bug or an access-denied error, trying something destructive such as terraform destroy, or giving each parallel agent or pull request its own environment. Also use when the user asks for an AWS sandbox, a test AWS account or a LocalStack alternative, or mentions Cloud Box, Cloud Box Snapshots or Continuous."
 license: Apache-2.0
-compatibility: Requires curl 7.76+, jq, network access to the Continuous API, and a person who presses Allow once or an API key in CONTINUOUS_API_KEY.
+compatibility: Requires the AWS CLI, curl 7.76+, jq, network access to the Continuous API, and a person who presses Allow once or an API key in CONTINUOUS_API_KEY.
 metadata:
   author: continuous-labs-ai
   version: "0.6.0"
@@ -10,15 +10,16 @@ metadata:
 
 # Cloud Box
 
-A Cloud Box is a cloud of your own to work in. It has its own address and its own credential, separate from any real AWS account. An `aws` Cloud Box behaves like an AWS account: the AWS CLI, AWS SDKs, Terraform, and other AWS tools work against it. A Snapshot keeps everything in a Cloud Box. Every new Cloud Box starts from a Snapshot, with all of it back.
+A Cloud Box is a cloud of your own to work in. It has its own address and its own credential, separate from any real cloud account. It speaks your cloud's own API, so the tools you already use just work. A Snapshot keeps everything in a Cloud Box. Every new Cloud Box starts from a Snapshot, with all of it back.
 
 So work freely in a Cloud Box you created: deploy the whole system, change permissions, delete things, run `terraform destroy`. Run `use_box` first, so that you change the Cloud Box and not a real account. Save a Snapshot, and you can [bring it all back](#break-it-and-bring-it-all-back).
 
-A Cloud Box is for building and testing. Do not use it for production traffic, or when the user asks you to change their real AWS account. A unit test that needs no cloud does not need one. AWS is available today; Google Cloud and Azure are coming soon.
+A Cloud Box is for building and testing. Do not use it for production traffic, or when the user asks you to change their real cloud account. A unit test that needs no cloud does not need one. AWS today. Google Cloud and Azure are coming soon.
 
 ## Setup
 
 ```bash
+for tool in aws curl jq; do command -v "$tool" >/dev/null || echo "The Cloud Box skill needs $tool, which is not installed here: stop and ask the user to install it." >&2; done
 API="${CONTINUOUS_API_URL:-https://api.continuouslabs.ai}"
 KEY_FILE="${XDG_CONFIG_HOME:-$HOME/.config}/continuous/api-key"   # where connect.sh saves the key
 api_key() { printf '%s' "${CONTINUOUS_API_KEY:-${CONTINUOUS_API_KEY_AUTH:-$(cat "$KEY_FILE" 2>/dev/null)}}"; }
@@ -70,14 +71,9 @@ Do this only when `[ -n "$(api_key)" ]` fails, or when the API refuses the saved
    bash "$SKILL_DIR/scripts/connect.sh" wait BCDF-GHJK
    ```
 
-   It returns within about a minute. Exit 0: connected, and `cb` works from now on, with no restart. Exit 2: no answer yet, so run it again.
+   It returns within about a minute. Exit 0: connected, and `cb` works from now on, with no restart. Exit 2: no answer yet, so run it again. The request ends 10 minutes after the start, and the script then says so with exit 1.
 
-Exit 1, from either command, says what happened:
-
-- **Not allowed:** stop, and do not ask again unless the person wants you to.
-- **Expired after 10 minutes:** ask the person if they want a new link.
-- **Too many requests:** wait a minute, then start once more.
-- **Cannot write the file:** ask the person to let you write there. Do not move the key into the project.
+Exit 1, from either command: do what the message says.
 
 If a call later answers 401 `auth_invalid`, the key was revoked or is wrong. If it comes from the environment, ask the person to correct or unset it. If it is the saved one, tell the person that your access no longer works and connect again, once. If that key is refused too, stop and tell them.
 
