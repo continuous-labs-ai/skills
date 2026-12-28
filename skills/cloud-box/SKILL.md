@@ -71,11 +71,11 @@ SNAPSHOT_ID=$(cb "$API/v1/cloud-box-snapshots?source=catalog" \
 
 ```bash
 SNAPSHOT_ID=$(cb -G "$API/v1/cloud-box-snapshots" --data-urlencode source=box --data-urlencode "metadata[project]=$PROJECT" \
-  | jq -r '.data[] | "\(.id) \(.metadata.commit)"' | while read -r id commit; do   # a shallow clone needs `git fetch --unshallow` first
+  | jq -r '.data[] | "\(.id) \(.metadata.commit)"' | while read -r id commit; do
     git merge-base --is-ancestor "$commit" HEAD 2>/dev/null && echo "saved from $commit" >&2 && echo "$id" && break; done)
 ```
 
-Tell the user which commit it came from, and deploy the current code over it. If none fits, or that deploy fails, say so and start from `aws`. When the user asked for one saved state and it is missing, ask before you start from another. Never pick by name: other people save Snapshots in the same workspace.
+A shallow clone needs `git fetch --unshallow` first. Tell the user which commit it came from, and deploy the current code over it. If none fits, or that deploy fails, say so and start from `aws`. When the user asked for one saved state and it is missing, ask before you start from another. Never pick by name: other people save Snapshots in the same workspace.
 
 ## Create a Cloud Box
 
@@ -101,7 +101,7 @@ use_box "$BOX_ID" && aws --endpoint-url "$AWS_ENDPOINT_URL" s3 ls
 ```
 
 - The values include a secret. Never print `connection` or the environment, even while debugging. To inspect a Cloud Box, select non-secret fields only: `jq '{id, status, error}'`.
-- Older tools ignore `AWS_ENDPOINT_URL` for some services and send those calls to real AWS (seen as `InvalidClientTokenId`). The STS check above does not catch that. So pass the endpoint explicitly unless you know the tool reads the variable (AWS CLI v2.13+, current SDKs, Terraform AWS provider 5.35.0+): `aws --endpoint-url "$AWS_ENDPOINT_URL" ...`, or `endpoint_url=os.environ["AWS_ENDPOINT_URL"]` in boto3. For Terraform, read [references/deploy.md](references/deploy.md) first.
+- Older tools ignore `AWS_ENDPOINT_URL` for some services and send those calls to real AWS (seen as `InvalidClientTokenId`). The STS check above does not catch that. So pass the endpoint explicitly unless you know the tool reads the variable (AWS CLI v2.13+, current SDKs): `aws --endpoint-url "$AWS_ENDPOINT_URL" ...`, or `endpoint_url=os.environ["AWS_ENDPOINT_URL"]` in boto3. Run Terraform only with [scripts/terraform.sh](references/deploy.md#run-terraform-in-a-copy-of-the-project).
 - `AWS_ENDPOINT_URL` usually ends in a path that names the Cloud Box, and S3 clients need no setting. When it is a hostname with no path, S3 clients must use path-style addressing. The AWS CLI does this already.
 
 ### Work with what is in the Cloud Box
@@ -119,7 +119,7 @@ cb "$API/v1/cloud-boxes/$BOX_ID/public-addresses?limit=200" | jq -r '.data[] | "
 
 ## Save a Snapshot
 
-Save a Cloud Box so later Cloud Boxes can start from its state. A running Cloud Box keeps running while it saves; a stopped one saves the state its stop kept. Before the first save, unless the user asked for it, ask: "I can save this Cloud Box, so that the next agent starts from here. The saved copy holds the project's settings, passwords included, and everyone in your Continuous workspace can open it. Save it?" Save only after a yes, and remember it with the answer to the [closing question](#offer-to-keep-using-it). Save the project's Snapshot only after you deployed a clean checkout of the default branch and its checks passed, and not when one with this commit exists. Do it in the project's folder, not in [Terraform's copy](references/deploy.md#run-terraform-in-a-copy-of-the-project):
+Save a Cloud Box so later Cloud Boxes can start from its state. A running Cloud Box keeps running while it saves; a stopped one saves the state its stop kept. Before the first save, unless the user asked for it, ask: "I can save this Cloud Box, so that the next agent starts from here. The saved copy holds the project's settings, passwords included, and everyone in your Continuous workspace can open it. Save it?" Save only after a yes. It counts for this project only: remember it with the project's name. Save the project's Snapshot only after you deployed a clean checkout of the default branch and its checks passed, and not when one with this commit exists:
 
 ```bash
 SAVE_KEY="save-$(date +%s)-$RANDOM"   # one per save; reuse it only to retry this save
@@ -129,7 +129,7 @@ SAVED_SNAPSHOT_ID=$(cb_wait -X POST "$API/v1/cloud-boxes/$BOX_ID/snapshot" -H "I
 
 Save answers 201 with the Snapshot once it is `ready`. A failed save answers 500 `save_failed`: save again with a new key. The Snapshot outlives the Cloud Box and is visible to everyone in the workspace, and Terraform's state in it keeps secrets in plain text, so never put real ones in a Cloud Box that you save.
 
-Keep one Snapshot for each project, because the free plan keeps 5. After the save, delete the Cloud Boxes you started from the older one, and then the older one itself, if you saved it and its `metadata.project` is this project. If someone else saved it, ask the user first, with its name, date and commit: a yes covers that one only. At the limit, a save answers 429 `box_quota_exceeded`: show the user what is there, and ask which may go. If a delete answers 409 `snapshot_in_use`, leave it and say so.
+Keep one Snapshot for each project, because the free plan keeps 5. After the save, delete the Cloud Boxes you started from the older one, and then the older one itself, if you saved it, by the ID you wrote down, and its `metadata.project` is this project. For any other, or if you are not sure, ask the user first, with its name, date and commit: a yes covers that one only. At the limit, a save answers 429 `box_quota_exceeded`: show the user what is there, and ask which may go. If a delete answers 409 `snapshot_in_use`, leave it and say so.
 
 ## Break it and bring it all back
 

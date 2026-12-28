@@ -7,39 +7,26 @@ Read this when a task deploys infrastructure or an application to a Cloud Box, o
 Use the same tool and code that deploy to AWS, against a Cloud Box created from the `aws` catalog Snapshot (an empty AWS account).
 
 - Run `use_box "$BOX_ID"` in the same shell before every plan, apply, or deploy. If it fails, stop.
-- **Terraform**: the AWS provider reads `AWS_ENDPOINT_URL` from 5.35.0 on. [Older ones](#terraform-aws-provider-before-5350) need a step first. No provider block, aliases included, may set `profile`, `assume_role`, `endpoints`, or keys: each overrides the Cloud Box's settings. When `AWS_ENDPOINT_URL` has no path, also set `s3_use_path_style = true`. Always [run it in a copy of the project](#run-terraform-in-a-copy-of-the-project).
+- **Terraform**: always [run it in a copy of the project](#run-terraform-in-a-copy-of-the-project), whatever its provider blocks say.
 - **CloudFormation, SAM, and CDK**: a current CLI reads `AWS_ENDPOINT_URL`; otherwise pass `--endpoint-url "$AWS_ENDPOINT_URL"`.
 - **Container images** go to the Cloud Box's own ECR: `aws --endpoint-url "$AWS_ENDPOINT_URL" ecr get-login-password | docker login --username AWS --password-stdin <registry>`, where `<registry>` is the host of the repository's `repositoryUri`. Run `docker logout <registry>` when you are done. Workloads in the Cloud Box may name the registry by another host: to roll a new image, keep the name a workload already uses and change only its tag.
 - **Save the result** as a Snapshot, as in [Save a Snapshot](../SKILL.md#save-a-snapshot). Later Cloud Boxes can then start with the infrastructure (and any seed data) in place; find it as in [Pick a Snapshot](../SKILL.md#pick-a-snapshot). Each copy has its own ECR repository URIs and load balancer DNS names, so push images and deploy the backend in each Cloud Box, not before the save.
 
 ### Run Terraform in a copy of the project
 
-Never run Terraform in the project's own folder: its state and its backend belong to a real deploy. Make a copy, and plan and apply there. Set `SKILL_DIR` to this skill's folder. If you have only this page, download [the script](https://raw.githubusercontent.com/continuous-labs-ai/skills/main/skills/cloud-box/scripts/terraform-copy.sh), read it, and run that. After `use_box`, in the folder you plan in:
+Never run Terraform in the project's own folder: its state, its backend, and the `profile`, keys, `assume_role` or `endpoints` in its provider blocks belong to a real deploy. This script makes a temporary copy in which all of these point at the Cloud Box, runs your command there, and deletes the copy. It needs Terraform 1.6 and works with AWS provider 4 and later. Set `SKILL_DIR` to this skill's folder. If you have only this page, download [the script](https://raw.githubusercontent.com/continuous-labs-ai/skills/main/skills/cloud-box/scripts/terraform.sh), read it, and run that. After `use_box`, in the folder you plan in:
 
 ```bash
-dir=$(bash "$SKILL_DIR/scripts/terraform-copy.sh" "$BOX_ID") && cd "$dir" && terraform plan
+bash "$SKILL_DIR/scripts/terraform.sh" plan   # then apply -auto-approve, output, destroy, and so on
 ```
 
-- The copy has the project as it is on disk, with changes that are not committed and files that git ignores, but not its state. Edit the project, never the copy, and run the script again after each edit.
+- The copy has the project as it is on disk, with changes that are not committed and files that git ignores, but not its state. A file that Terraform writes there goes with it, so give `-out` a full path.
+- When the script stops, do what its message says, and never run Terraform another way instead. It stops, for example, when the project uses a provider that could change something real, such as `cloudflare`.
+- It does not cover commands that Terraform runs itself, in `local-exec` or an `external` data source. Read them first: they can hold keys or addresses of their own.
 - Never let Terraform migrate or copy state: do not answer yes to that, and never use `-migrate-state` or `-force-copy`.
 - The state goes in a bucket in the Cloud Box, so a Snapshot saves it with the resources, and a fresh clone plans only what changed.
 - In a Cloud Box started from a Snapshot, some addresses differ, such as those of load balancers and ECR repositories, so the first plan changes the values that hold them. Read that plan before you apply it. If it destroys something that your change does not explain, stop and tell the user.
-- Terraform does not notice the new URL of an SQS queue. If the project passes that URL to something else, recreate the queue: `terraform apply -replace=aws_sqs_queue.NAME`.
-
-### Terraform AWS provider before 5.35.0
-
-These versions call the real cloud, not the Cloud Box: up to 5.26 for every service, and from 5.27 to 5.34 for many of them. The calls fail there with an error such as `InvalidClientTokenId`, because the Cloud Box's key is not valid, or they change a real account if the project sets its own credentials. The version is in `terraform version`, after `terraform init`. If it is older:
-
-1. Set `SKILL_DIR` to this skill's folder. If you have only this page, download [the script](https://raw.githubusercontent.com/continuous-labs-ai/skills/main/skills/cloud-box/scripts/terraform-endpoints.sh), read it, and run that. Run it in the copy's folder, after `use_box`, with the alias of each aliased `aws` provider block, if any:
-
-   ```bash
-   bash "$SKILL_DIR/scripts/terraform-endpoints.sh"   # or: ... terraform-endpoints.sh west east
-   ```
-
-   It writes `cloudbox_override.tf`, which Terraform merges over the project's provider blocks. If a module has its own `aws` provider block, copy the file into its folder and keep only the blocks that the module has. Run it again in each new copy.
-2. Plan, apply, and destroy as usual.
-
-Do not upgrade the provider to avoid this, even if the project's version constraint allows it: that changes the project. Tell the user if you think it should be upgraded.
+- Terraform does not notice the new URL of an SQS queue. If the project passes that URL to something else, recreate the queue: `apply -replace=aws_sqs_queue.NAME`.
 
 ## Deploy and test an application
 
