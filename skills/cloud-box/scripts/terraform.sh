@@ -4,7 +4,8 @@
 #   ALLOW_PROVIDERS="kubernetes helm" bash terraform.sh plan   lets these also go where the project sends them
 # Terraform never runs in the project itself, whose state, backend and accounts belong to a real deploy. In the copy,
 # the state is in a bucket in the Cloud Box, so that a Snapshot saves it too, and each AWS provider block loses its
-# keys, profile, roles and endpoints, but not its region. SSH provisioners go through the Cloud Box's proxy.
+# keys, profile, roles and endpoints, but not its region. SSH provisioners go through the Cloud Box's
+# proxy, when its connection has one.
 # Written for bash 3.2 and the tools of macOS as well.
 set -euo pipefail
 stop() { echo "Terraform did not run. $1" >&2; exit 1; }
@@ -60,7 +61,7 @@ esac
 # The same place each time, because some projects put the path of their folder in their resources.
 copy="$cache/$(printf %s "$AWS_ENDPOINT_URL $root" | cksum | tr ' ' '-')"
 (umask 077 && mkdir "$copy") 2>/dev/null || stop "Another run is using $copy. If none is, delete that folder and try again."
-trap 'rm -rf "$copy" "$copy.home" "$copy.proxy"' EXIT
+trap 'rm -rf "$copy" "$copy.home" "$copy.proxy" "$copy.new"' EXIT
 export COPYFILE_DISABLE=1   # macOS would add a ._ file for some files
 tar -C "$root" --exclude=.git --exclude=.terraform --exclude='*.tfstate*' -cf - . | tar -C "$copy" -xpf -
 chmod 700 "$copy"   # tar gives it the project's mode, and the copy can hold secrets
@@ -149,39 +150,71 @@ done <<<"$used"
 
 # From outside, only the Cloud Box's proxy reaches an instance's public address, and Terraform's SSH client takes a
 # proxy only from a connection block. It speaks only plain HTTP to one, which the proxy takes on port 80: its password
-# crosses the network unencrypted, and SSH itself stays encrypted.
+# crosses the network unencrypted, and SSH itself stays encrypted. The password is in a file beside the copy, because a
+# project can package its own folder, and plan makes the same edit as apply, so that both see the same files.
+# Exits 0 with the new text of a file, 1 when there is nothing to add, and 2 when the file must stay as it is: it sets
+# a proxy itself, which other blocks can inherit, or a connection block in it is not plain "name = value" lines.
 add_proxy='
-  function flush() {
-    if (code ~ /public_(ip|dns)/ && code !~ /proxy_host|winrm/) {
-      printf "    proxy_host = \"%s\"\n    proxy_port = 80\n", ENVIRON["proxy_host"]
-      printf "    proxy_user_name = \"%s\"\n    proxy_user_password = \"%s\"\n", ENVIRON["proxy_user"], ENVIRON["proxy_password"]
-      changed = 1
-    }
-    printf "%s", raw; raw = code = ""; depth = 0
+  /proxy_host/ { keep = 1 }
+  heredoc != "" { print; line = $0; gsub(/^[ \t]+|[ \t\r]+$/, "", line); if (line == heredoc) heredoc = ""; next }
+  /^[ \t]*(#|\/\/)/ { if (inside) block = block $0 "\n"; else print; next }
+  !inside && /<<-?[A-Za-z_][A-Za-z0-9_-]*[ \t\r]*$/ {
+    heredoc = $0; sub(/^.*<<-?/, "", heredoc); sub(/[ \t\r]+$/, "", heredoc); print; next
   }
-  { line = $0; if (line ~ /^[ \t]*(#|\/\/)/) line = "" }
-  depth == 0 { print; if (line ~ /^[ \t]*connection[ \t]*[{][ \t\r]*((#|\/\/).*)?$/) depth = 1; next }
-  { raw = raw $0 "\n"; code = code line "\n"; depth += gsub(/[{]/, "", line) - gsub(/[}]/, "", line); if (depth <= 0) flush() }
-  END { printf "%s", raw; exit !changed }'
+  !inside && /^[ \t]*connection[ \t]*[{]/ {
+    print; line = $0; sub(/^[^{]*[{][ \t\r]*/, "", line)
+    if (line == "" || line ~ /^(#|\/\/)/) { inside = 1; block = code = "" } else keep = found = 1
+    next
+  }
+  !inside { print; next }
+  /^[ \t]*[}][ \t\r]*$/ {
+    if (code ~ /public_(ip|dns)/ && code !~ /winrm/) {
+      printf "    proxy_host = \"%s\"\n    proxy_port = 80\n", ENVIRON["proxy_host"]
+      printf "    proxy_user_name = \"%s\"\n    proxy_user_password = file(\"%s\")\n", ENVIRON["proxy_user"], ENVIRON["proxy_file"]
+      found = 1
+    }
+    printf "%s", block; print; inside = 0; next
+  }
+  {
+    block = block $0 "\n"; line = $0; sub(/[ \t](#|\/\/)[^"]*$/, "", line); code = code line "\n"
+    if (line ~ /#|\/\/|\/[*]|<</ || gsub(/[{]/, "", line) != gsub(/[}]/, "", line)) keep = found = 1
+  }
+  END { if (inside || heredoc != "") keep = found = 1; exit !found ? 1 : keep ? 2 : 0 }'
 proxy='^https?://([A-Za-z0-9._~-]+):([A-Za-z0-9._~-]+)@([A-Za-z0-9.-]+)(:[0-9]+)?/?$'
-if [ "$1" = apply ] || [ "$1" = destroy ]; then
-  if [[ "${CLOUD_BOX_PROXY_URL:-}" =~ $proxy ]]; then
-    export proxy_user="${BASH_REMATCH[1]}" proxy_password="${BASH_REMATCH[2]}" proxy_host="${BASH_REMATCH[3]}"
-    changed=
+case "$1" in plan | apply | destroy | refresh)
+  if [ -n "${CLOUD_BOX_PROXY_URL+set}" ]; then   # use_box sets it, and empty where the connection has no proxy
+    problem='' changed='' kept=''
+    if [[ "$CLOUD_BOX_PROXY_URL" =~ $proxy ]]; then
+      export proxy_user="${BASH_REMATCH[1]}" proxy_host="${BASH_REMATCH[3]}" proxy_file="$copy.proxy"
+      (umask 077 && printf %s "${BASH_REMATCH[2]}" >"$proxy_file")
+    elif [ -z "$CLOUD_BOX_PROXY_URL" ]; then
+      problem="its saved connection has no proxy"
+    else
+      problem="this script cannot read the proxy's URL"
+    fi
     while read -r dir; do
       case "$(cd "$dir" && pwd -P)/" in "$copy"/*) ;; *) continue ;; esac
       for file in "$dir"/*.tf; do
         [ -f "$file" ] || continue
-        if awk "$add_proxy" "$file" >"$copy.proxy"; then
-          mv "$copy.proxy" "$file"   # a new file, so a link never leads outside the copy
-          changed="$changed ${file#./}"
-        fi
+        result=0
+        (umask 077 && awk "$add_proxy" "$file" >"$copy.new") || result=$?
+        case "$result" in
+          0) changed="$changed ${file#./}"
+            [ -n "$problem" ] || mv "$copy.new" "$file" ;;   # a new file, so a link never leads outside the copy
+          1) ;;
+          *) kept="$kept ${file#./}" ;;
+        esac
       done
     done < <({ echo .; jq -r '.Modules[].Dir' .terraform/modules/modules.json 2>/dev/null; } | sort -u)
-    [ -z "$changed" ] || echo "SSH provisioners go through the Cloud Box's proxy, set only in the temporary copy:$changed. Your project is unchanged. To leave this out, unset CLOUD_BOX_PROXY_URL." >&2
-    unset proxy_user proxy_password proxy_host
-  fi
-fi
+    if [ -n "$problem" ]; then
+      [ -z "$changed$kept" ] || echo "SSH provisioners cannot reach a public address of this Cloud Box, because $problem:$changed$kept. Use Session Manager." >&2
+    else
+      [ -z "$changed" ] || echo "SSH provisioners go through the Cloud Box's proxy, set only in the temporary copy:$changed. Your project is unchanged. To leave this out, unset CLOUD_BOX_PROXY_URL." >&2
+      [ -z "$kept" ] || echo "No proxy was added to these files, because they set one or have a connection block that this script cannot read:$kept" >&2
+    fi
+    unset proxy_user proxy_host proxy_file
+  fi ;;
+esac
 unset CLOUD_BOX_PROXY_URL   # a local-exec command has no use for the password
 
 # From here on, ~ is an empty folder, so that the project cannot overwrite a file such as ~/.kube/config.

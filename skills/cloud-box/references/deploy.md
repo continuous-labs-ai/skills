@@ -6,7 +6,7 @@ Read this when a task deploys infrastructure or an application to a Cloud Box, o
 
 Read the project for these before you deploy. Where it needs one, use the other way, or tell the user before you start.
 
-- **You can't reach an instance's public IP or public DNS name from outside the Cloud Box**, for example with SSH, Ansible, Packer, or Terraform's `remote-exec` and `file` provisioners. `terraform.sh` does not stop provisioners, so read the project for them first. Only when `CLOUD_BOX_PROXY_URL` is set after `use_box` does it [send them through the Cloud Box's proxy](#run-terraform-in-a-copy-of-the-project). Instead:
+- **You can't reach an instance's public IP or public DNS name from outside the Cloud Box**, for example with SSH, Ansible, Packer, or Terraform's `remote-exec` and `file` provisioners. `terraform.sh` does not stop provisioners, so read the project for them first. Only when `CLOUD_BOX_PROXY_URL` is not empty after `use_box` does it [send them through the Cloud Box's proxy](#run-terraform-in-a-copy-of-the-project). Instead:
   - Run commands with a shell script in user data.
   - Or use `aws ssm send-command` with `AWS-RunShellScript`, or `aws ssm start-session`, on Amazon Linux or Ubuntu. The instance needs a role with `AmazonSSMManagedInstanceCore`.
   - Or use `ssh` or Packer [through Session Manager](#ssh-and-packer-through-session-manager).
@@ -69,8 +69,9 @@ bash "$SKILL_DIR/scripts/terraform.sh" plan   # then apply -auto-approve, output
 - The copy has the project as it is on disk, with changes that are not committed and files that git ignores, but not its state. A file that Terraform writes there goes with it.
 - When the script stops, do what its message says, and never run Terraform another way instead. It stops, for example, when the project uses a provider that could change something real, such as `cloudflare`.
 - It does not cover commands that Terraform runs itself, in `local-exec` or an `external` data source, or a file that the project writes to a full path outside its folder. Read them first: they can hold keys or addresses of their own, or overwrite a file of the user. `~` is an empty folder there.
-- When `CLOUD_BOX_PROXY_URL` is set after `use_box`, `apply` and `destroy` send SSH provisioners through the Cloud Box's proxy: the script adds the `proxy_` settings to each `connection` block that names a `public_ip` or `public_dns`, only in the copy, and says which files. A block with its own proxy stays as it is.
-  - Not covered: a block that gets the address under another name, such as `var.host`, a block on one line, `.tf.json` files, and WinRM. Use Session Manager there, or tell the user.
+- When `CLOUD_BOX_PROXY_URL` is not empty after `use_box`, the script sends SSH provisioners through the Cloud Box's proxy: it adds the `proxy_` settings to each `connection` block that names a `public_ip` or `public_dns`, only in the copy, and says which files. A file that sets a proxy itself, or has a `connection` block that the script cannot read, stays as it is, and the script names it.
+  - Not covered: a block that gets the address under another name, such as `var.host`, `.tf.json` files, and WinRM. Use Session Manager there, or tell the user.
+  - A connection that `use_box` saved before the Cloud Box offered a proxy has none: delete `$CB_DIR/$BOX_ID.json` and run `use_box` again.
   - Only ports that the security groups open to everyone (`0.0.0.0/0`) are reached. The proxy's answer says why it refuses.
   - The password of the proxy crosses the network unencrypted, because Terraform speaks only plain HTTP to a proxy. SSH itself is encrypted. Never copy the password into the project. To leave the proxy out, run `unset CLOUD_BOX_PROXY_URL` first.
 - Never let Terraform migrate or copy state: do not answer yes to that, and never use `-migrate-state` or `-force-copy`.
