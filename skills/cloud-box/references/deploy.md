@@ -30,16 +30,16 @@ bash "$SKILL_DIR/scripts/terraform.sh" plan   # then apply -auto-approve, output
 
 ### Update an outdated project
 
-When something outdated in the project fails here, or AWS refuses it, propose a small update that is also right on AWS and keeps the application doing the same thing. Try it in a copy of the repository first. Then tell the user what changes, why AWS needs it too, and what you tested, and edit the project only after they agree. In CI, only report it. If a change would only help the Cloud Box, do not make it: tell the user what the Cloud Box lacks.
+When something outdated in the project fails here, or AWS refuses it, propose a small update that is also right on AWS and keeps the application doing the same thing. Try it in a copy of the repository first. Then tell the user what changes, whether AWS needs it or only advises it, and what the next real `terraform plan` would do because of it. Say first if it would replace or delete anything there. Edit the project only after they agree, and in CI only report it. If the Cloud Box lacks something that AWS has, tell the user, and do not change what the project deploys to AWS.
 
 | Outdated | Update |
 | --- | --- |
-| AWS provider before version 4 | `~> 5.35`, and the lock file with it |
-| An AMI ID in the code that is not found: an ID works in one region only, and gets withdrawn | Look up a current image of the same system by owner and name with `aws_ami`, or by its public SSM parameter |
-| EKS version before 1.32 | One in standard support: `aws eks describe-cluster-versions` lists them. A real cluster goes up one minor version at a time |
+| AWS provider before version 4 | AWS still accepts it, but a Cloud Box needs 4 or later. `~> 5.35` is a major upgrade, to plan as a change of its own: leave it to the user |
+| An AMI ID that is not found | Never replace it: on AWS, a new image makes Terraform replace the server. Make the ID the default of a variable, unless it is one already, and pass a current image of the same system only here: `-var=ami=ID` |
+| An EKS version that AWS no longer offers | One in standard support: `aws eks describe-cluster-versions --version-status STANDARD_SUPPORT`. A real cluster goes up one minor version at a time |
 | A Lambda runtime for which AWS creates no new functions, such as `nodejs14.x` | A supported version of the same language. For `go1.x`, build for `provided.al2023` |
 | An argument that AWS provider 6 removed, such as `vpc = true` in `aws_eip` | Its replacement, here `domain = "vpc"` |
-| A launch configuration, which AWS refuses to new accounts | A launch template with the same settings |
+| A launch configuration | A launch template with the same settings. AWS refuses launch configurations to accounts created since October 1, 2024; for others, it is advice |
 
 ## Deploy and test an application
 
