@@ -1,11 +1,11 @@
 ---
 name: cloud-box
-description: "Give an agent its own cloud with Continuous Cloud Box: deploy to it, break it, and bring it all back from a Snapshot, without touching a real AWS account. Use when a task needs AWS and no account is safe to change: deploying or testing infrastructure (Terraform, CloudFormation, the AWS CLI) or an application, running integration or end-to-end tests that need AWS services, reproducing a cloud bug or an access-denied error, trying something destructive such as terraform destroy, or giving each parallel agent or pull request its own environment. Also use when the user asks for an AWS sandbox, a test AWS account or a LocalStack alternative, or mentions Cloud Box, Cloud Box Snapshots or Continuous."
+description: "Give an agent its own cloud with Continuous Cloud Box: deploy to it, break it, and bring it all back from a Snapshot, without using a real AWS account. Use when a task needs AWS and no account is safe to change: deploying or testing infrastructure (Terraform, CloudFormation, the AWS CLI) or an application, running integration or end-to-end tests that need AWS services, reproducing a cloud bug or an access-denied error, trying something destructive such as terraform destroy, or giving each parallel agent or pull request its own environment. Also use when the user asks for an AWS sandbox, a test AWS account or a LocalStack alternative, or mentions Cloud Box, Cloud Box Snapshots or Continuous."
 license: Apache-2.0
 compatibility: Requires the AWS CLI, curl 7.76+, jq, network access to the Continuous API, and a person who presses Allow once or an API key in CONTINUOUS_API_KEY.
 metadata:
   author: continuous-labs-ai
-  version: "0.6.1"
+  version: "0.6.2"
 ---
 
 # Cloud Box
@@ -161,7 +161,7 @@ cb -X DELETE "$API/v1/cloud-boxes/$BOX_ID" && echo "deleted $BOX_ID"   # works i
 
 ## Deploy and test an application
 
-To deploy infrastructure and/or an application to a Cloud Box, or to test an application against one, read [references/deploy.md](references/deploy.md). It covers what differs from AWS when you deploy infrastructure and a backend, how to keep a Cloud Box you deploy to again and again small, and example scenarios: interactive and automated backend and frontend tests, and hosted frontend previews.
+To deploy infrastructure and/or an application to a Cloud Box, or to test an application against one, read [references/deploy.md](references/deploy.md) first. It starts with what does not work yet and what to do instead. It also covers what differs from AWS when you deploy infrastructure and a backend, how to keep a Cloud Box you deploy to again and again small, and example scenarios: interactive and automated backend and frontend tests, and hosted frontend previews.
 
 ## Offer to keep using it
 
