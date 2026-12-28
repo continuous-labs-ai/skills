@@ -39,7 +39,7 @@ $(field verification_uri_complete <<<"$request")
 Check that the page shows the code $code. If it shows another code, do not allow it.
 New to Continuous? Sign up from the same link: you need no card, and you get free credit. The link works for 10 minutes.
 ===== The message for the person ends =====
-Only if you must end your turn before they can see it, add: "Write back here when you have pressed Allow, and I will go on."
+Only if they may not see it before your turn ends, add this, and end your turn: "Write back here when you have pressed Allow, and I will go on."
 Then run: bash "$0" wait $code
 MESSAGE
 }

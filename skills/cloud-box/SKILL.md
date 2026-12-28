@@ -49,7 +49,7 @@ Do this only when `[ -n "$(api_key)" ]` fails, or when the API refuses the saved
    bash "$SKILL_DIR/scripts/connect.sh" start "Claude Code"
    ```
 
-2. Write the person the message between the two `=====` lines yourself, word for word, before you wait. They may not see a command's output, or see it only after the command ends. If they see your text only when your turn ends, also ask them to write back when they have pressed Allow, end your turn here, and go on when they answer. Otherwise do not ask for that: you go on by yourself.
+2. Write the person the message between the two `=====` lines yourself, word for word, before you wait. They may not see a command's output, or see it only after the command ends. If they see your text only when your turn ends, or you are not sure, also ask them to write back when they have pressed Allow, end your turn here, and go on when they answer. Otherwise do not ask for that: you go on by yourself.
 3. Wait, in a separate command, with the code from the message:
 
    ```bash
@@ -82,7 +82,7 @@ A shallow clone needs `git fetch --unshallow` first. Tell the user which commit 
 ## Create a Cloud Box
 
 ```bash
-CREATE_KEY="create-$(date +%s)-$RANDOM"; echo "CREATE_KEY=$CREATE_KEY"   # after a timeout, set the printed key here instead
+CREATE_KEY="create-$(date +%s)-$RANDOM"; echo "SNAPSHOT_ID=$SNAPSHOT_ID CREATE_KEY=$CREATE_KEY"   # after a timeout, set the printed values instead
 BOX_ID=$(cb_wait -X POST "$API/v1/cloud-boxes" -H "Idempotency-Key: $CREATE_KEY" \
   -d "$(jq -n --arg s "$SNAPSHOT_ID" --arg p "try the new queue" '{snapshot_id: $s, metadata: {purpose: $p}}')" \
   | jq -er .id) && echo "BOX_ID=$BOX_ID"
@@ -91,7 +91,7 @@ BOX_ID=$(cb_wait -X POST "$API/v1/cloud-boxes" -H "Idempotency-Key: $CREATE_KEY"
 - The response also holds the Cloud Box's credential. Select the fields you need, as above, and never print the whole response.
 - `snapshot_id` is required. `name` and `metadata` are optional; set `metadata` (string keys and values) to say what the Cloud Box is for, so you and others can find it later.
 - Create answers 201 once the Cloud Box is `running`. A Cloud Box that does not start is deleted, and create answers 500 `box_start_failed`: create it again with a new key.
-- The create can take longer than your tool lets a command run. After a timeout or a lost response, run it again with the same key and the same body: that returns the same Cloud Box, and a new key would start a second one. If your tool shows nothing of a command that it stopped, make the key in a command of its own first.
+- The create can take longer than your tool lets a command run. After a timeout or a lost response, run it again with the same key and the same body, so also the same `SNAPSHOT_ID`: that returns the same Cloud Box, and a new key would start a second one. If your tool shows nothing of a command that it stopped, make the key in a command of its own first.
 - Running Cloud Boxes count against the workspace's quota, which other people share. Create only the Cloud Boxes the task needs, and never create them just to probe a limit. When the quota is full, create answers 429 `box_quota_exceeded`: tell the user, and do not delete Cloud Boxes you did not create to make room. When a create is refused, never go on in a real cloud account instead. See [Quotas and limits](https://docs.continuouslabs.ai/api-reference/quotas).
 
 ## Use the Cloud Box
@@ -139,7 +139,7 @@ Save a Snapshot before you try something that may break the Cloud Box. When it d
 
 1. Save the Cloud Box as [above](#save-a-snapshot), with only a name, `-d '{"name": "before-the-change"}'`, so that it does not become the project's Snapshot. Delete it when you are done, unless the user wants to keep it.
 2. Run `use_box` in the same shell, and stop if it fails. Then try the change, with the endpoint given as in [Use the Cloud Box](#use-the-cloud-box): delete, redeploy, or run the migration. For `terraform destroy`, the state must be the Cloud Box's own, never one that a real deploy uses.
-3. To go back, [create a Cloud Box](#create-a-cloud-box) with `SNAPSHOT_ID="$SAVED_SNAPSHOT_ID"` a new `CREATE_KEY`, and `RESTORED_BOX_ID` in place of `BOX_ID`, which still names the broken one. It has a new ID, address, and credential, so run `use_box "$RESTORED_BOX_ID"`.
+3. To go back, [create a Cloud Box](#create-a-cloud-box) with `SNAPSHOT_ID="$SAVED_SNAPSHOT_ID"`, a new `CREATE_KEY`, and `RESTORED_BOX_ID` in place of `BOX_ID`, which still names the broken one. It has a new ID, address, and credential, so run `use_box "$RESTORED_BOX_ID"`.
 4. Delete the broken Cloud Box, `$BOX_ID`. Everything is back in `$RESTORED_BOX_ID`, so keep that one until you are done.
 
 To let several agents work at once, start one Cloud Box for each from the same Snapshot. A change in one does not show in the others.
