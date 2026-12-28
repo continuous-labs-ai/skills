@@ -11,13 +11,14 @@ Read the project for these before you deploy. Where it needs one, use the other 
   - Or use `aws ssm send-command` with `AWS-RunShellScript`, or `aws ssm start-session`, on Amazon Linux or Ubuntu. The instance needs a role with `AmazonSSMManagedInstanceCore`.
   - `ssh` works only through Session Manager (`AWS-StartSSHSession` in a `ProxyCommand`), and for now only on Amazon Linux 2023, as `ec2-user`.
   - Call a web server at its [public address](../SKILL.md#work-with-what-is-in-the-cloud-box).
+- **Inside the Cloud Box**, reach an instance by its private address, or from the same VPC by its public DNS name. Its public IP does not lead to it, and can lead to a stranger's server.
 - **Packer can build in the user's real AWS account.** Its Amazon plugin ignores `AWS_ENDPOINT_URL` before version 1.8.0, and in every version for the `amazon-instance` and `amazon-chroot` builders. Run neither an older plugin nor those builders, and no template that names a `profile`, keys or `assume_role`.
 - **Never put real cloud keys in a Cloud Box**, in a function's or container's settings or on an instance. A program in it could use them on the real account.
 - **Plain `http://` to the internet** is refused; `https://` works. So `apt-get` fails with the usual Debian and Ubuntu sources, and `yum` fails on Amazon Linux 2. Use Amazon Linux 2023, or a container image that already has the packages.
 - **User data that is `#cloud-config`** is ignored without an error, except its `bootcmd`. Write it as a shell script that starts with `#!`.
 - **IPv6** carries no traffic: blocks, addresses and routes are accepted, but connections between instances or to the internet fail. Use IPv4.
 - **EKS Auto Mode** is only a stored setting: it starts no nodes, so pods stay `Pending`, and its own storage and load balancer classes do nothing. Use a managed node group or a Fargate profile. On a node group, use the `aws-ebs-csi-driver` add-on with a storage class for `ebs.csi.aws.com` for volumes, and a `LoadBalancer` Service without a class for a load balancer.
-- **AWS Marketplace images:** a search can find one, but it is a stand-in without the vendor's software. Install the software on Amazon Linux 2023, or tell the user.
+- **A vendor's image**, such as a firewall from AWS Marketplace: a search by name can find a stand-in, and the deploy succeeds. The instance runs plain Amazon Linux 2023, without the vendor's software or its API, and Run Command does not reach it. A shell script in user data still runs. Install the software on Amazon Linux 2023, or tell the user.
 - **Docker in CodeBuild:** the AWS build images have no `docker` here, also in privileged mode. Build the image where you are, and push it to the Cloud Box's ECR.
 - **Bedrock answers** do not come from a real model: a text reply repeats the last user message, and no tool is called unless the request forces one, which is not a bug in the app. To test a tool call, name the tool in `toolChoice`; its input is only placeholder values. Test that the call works, not what it says, and tell the user if the task depends on the answer.
 

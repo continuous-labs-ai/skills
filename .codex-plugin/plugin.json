@@ -1,6 +1,6 @@
 {
   "name": "continuous",
-  "version": "0.6.6",
+  "version": "0.6.7",
   "description": "Give your agent its own cloud to test AWS and Terraform work in. Break it. Bring it all back.",
   "author": { "name": "Continuous Labs" },
   "repository": "https://github.com/continuous-labs-ai/skills",
