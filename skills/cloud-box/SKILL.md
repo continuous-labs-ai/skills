@@ -5,7 +5,7 @@ license: Apache-2.0
 compatibility: Requires curl 7.76+, jq, network access to the Continuous API, and a Continuous API key in CONTINUOUS_API_KEY.
 metadata:
   author: continuous-labs-ai
-  version: "0.5.4"
+  version: "0.5.5"
 ---
 
 # Cloud Box
@@ -67,15 +67,15 @@ SNAPSHOT_ID=$(cb "$API/v1/cloud-box-snapshots?source=catalog" \
   | jq -er 'first(.data[] | select(.name == "aws")) | .id')
 ```
 
-- **Starting from saved state:** pick a workspace Snapshot by its `metadata`, such as the commit it was built from. Never pick by name or by "newest" alone: names need not be unique, and other people save Snapshots in the same workspace. A `metadata[key]=value` filter lists only the Snapshots whose metadata has that key with that value, newest first. Lists return only `ready` Snapshots:
+- **Starting where this project left off:** look for the project's own Snapshot, by its `project` metadata: the repository's owner and name, such as `acme/shop`. Never use the remote URL, which can hold a password. Take the newest one saved from a commit in your checkout's history. Any other holds changes that your code lacks, and Terraform would plan to destroy them:
 
 ```bash
-SNAPSHOT_ID=$(cb -G "$API/v1/cloud-box-snapshots" --data-urlencode source=box \
-  --data-urlencode "metadata[commit]=$COMMIT_SHA" --data-urlencode limit=1 \
-  | jq -er '.data[0].id // empty') || echo "no Snapshot for commit $COMMIT_SHA"
+SNAPSHOT_ID=$(cb -G "$API/v1/cloud-box-snapshots" --data-urlencode source=box --data-urlencode "metadata[project]=$PROJECT" \
+  | jq -r '.data[] | "\(.id) \(.metadata.commit)"' | while read -r id commit; do
+    git merge-base --is-ancestor "$commit" HEAD 2>/dev/null && echo "saved from $commit" >&2 && echo "$id" && break; done)
 ```
 
-If nothing matches, tell the user. Do not fall back to another Snapshot unless they say so.
+A shallow clone needs `git fetch --unshallow` first. Tell the user which commit it came from, and deploy the current code over it. If none fits, or that deploy fails, say so and start from `aws`. When the user asked for one saved state and it is missing, ask before you start from another. Never pick by name: other people save Snapshots in the same workspace.
 
 ## Create a Cloud Box
 
@@ -101,7 +101,7 @@ use_box "$BOX_ID" && aws --endpoint-url "$AWS_ENDPOINT_URL" s3 ls
 ```
 
 - The values include a secret. Never print `connection` or the environment, even while debugging. To inspect a Cloud Box, select non-secret fields only: `jq '{id, status, error}'`.
-- Older tools ignore `AWS_ENDPOINT_URL` for some services and send those calls to real AWS (seen as `InvalidClientTokenId`). The STS check above does not catch that. So pass the endpoint explicitly unless you know the tool reads the variable (AWS CLI v2.13+, current SDKs, Terraform AWS provider 5.35.0+): `aws --endpoint-url "$AWS_ENDPOINT_URL" ...`, or `endpoint_url=os.environ["AWS_ENDPOINT_URL"]` in boto3. For Terraform, read [references/deploy.md](references/deploy.md) first.
+- Older tools ignore `AWS_ENDPOINT_URL` for some services and send those calls to real AWS (seen as `InvalidClientTokenId`). The STS check above does not catch that. So pass the endpoint explicitly unless you know the tool reads the variable (AWS CLI v2.13+, current SDKs): `aws --endpoint-url "$AWS_ENDPOINT_URL" ...`, or `endpoint_url=os.environ["AWS_ENDPOINT_URL"]` in boto3. Run Terraform only with [scripts/terraform.sh](references/deploy.md#run-terraform-in-a-copy-of-the-project).
 - `AWS_ENDPOINT_URL` usually ends in a path that names the Cloud Box, and S3 clients need no setting. When it is a hostname with no path, S3 clients must use path-style addressing. The AWS CLI does this already.
 
 ### Work with what is in the Cloud Box
@@ -119,21 +119,23 @@ cb "$API/v1/cloud-boxes/$BOX_ID/public-addresses?limit=200" | jq -r '.data[] | "
 
 ## Save a Snapshot
 
-Save a Cloud Box so later Cloud Boxes can start from its state. A running Cloud Box keeps running while it saves; a stopped one saves the state its stop kept. Tag the Snapshot with metadata you will look it up by later, such as the commit it was built from:
+Save a Cloud Box so later Cloud Boxes can start from its state. A running Cloud Box keeps running while it saves; a stopped one saves the state its stop kept. Before the first save, unless the user asked for it, ask: "I can save this Cloud Box, so that the next agent starts from here. The saved copy holds the project's settings, passwords included, and everyone in your Continuous workspace can open it. Save it?" Save only after a yes. It counts for this project only: remember it with the project's name. Save the project's Snapshot only after you deployed a clean checkout of the default branch and its checks passed, and not when one with this commit exists:
 
 ```bash
 SAVE_KEY="save-$(date +%s)-$RANDOM"   # one per save; reuse it only to retry this save
 SAVED_SNAPSHOT_ID=$(cb_wait -X POST "$API/v1/cloud-boxes/$BOX_ID/snapshot" -H "Idempotency-Key: $SAVE_KEY" \
-  -d "$(jq -n --arg c "$COMMIT_SHA" '{name: "build-\($c)", metadata: {commit: $c}}')" | jq -er .id)
+  -d "$(jq -n --arg p "$PROJECT" --arg c "$(git rev-parse HEAD)" '{name: $p, metadata: {project: $p, commit: $c}}')" | jq -er .id)
 ```
 
-Save answers 201 with the Snapshot once it is `ready`. A failed save answers 500 `save_failed`: save again with a new key. The Snapshot outlives the Cloud Box and is visible to everyone in the workspace, so do not save a Cloud Box that holds secrets you put there. To change its name or metadata, `PATCH /v1/cloud-box-snapshots/{id}`.
+Save answers 201 with the Snapshot once it is `ready`. A failed save answers 500 `save_failed`: save again with a new key. The Snapshot outlives the Cloud Box and is visible to everyone in the workspace, and Terraform's state in it keeps secrets in plain text, so never put real ones in a Cloud Box that you save.
+
+Keep one Snapshot for each project, because the free plan keeps 5. After the save, delete the Cloud Boxes you started from the older one, and then the older one itself, if you saved it, by the ID you wrote down, and its `metadata.project` is this project. For any other, or if you are not sure, ask the user first, with its name, date and commit: a yes covers that one only. At the limit, a save answers 429 `box_quota_exceeded`: show the user what is there, and ask which may go. If a delete answers 409 `snapshot_in_use`, leave it and say so.
 
 ## Break it and bring it all back
 
 Save a Snapshot before you try something that may break the Cloud Box. When it does, or when you want a clean start, do not repair it by hand: start a new Cloud Box from the Snapshot, and everything is back as it was.
 
-1. Save the Cloud Box as [above](#save-a-snapshot).
+1. Save the Cloud Box as [above](#save-a-snapshot), with only a name, `-d '{"name": "before-the-change"}'`, so that it does not become the project's Snapshot. Delete it when you are done.
 2. Run `use_box` in the same shell, and stop if it fails. Then try the change, with the endpoint given as in [Use the Cloud Box](#use-the-cloud-box): delete, redeploy, or run the migration. For `terraform destroy`, the state must be the Cloud Box's own, never one that a real deploy uses.
 3. To go back, [create a Cloud Box](#create-a-cloud-box) with `SNAPSHOT_ID="$SAVED_SNAPSHOT_ID"` and a new `CREATE_KEY`. It has a new ID, address, and credential, so run `use_box` with the new ID.
 4. Delete the broken Cloud Box.
@@ -151,7 +153,7 @@ cb -X DELETE "$API/v1/cloud-boxes/$BOX_ID" && echo deleted   # works in any stat
 - A delete that succeeds returns 204 with no body, and `cb` exits 0. That is the confirmation: you do not need to read the Cloud Box or Snapshot again.
 - To keep a Cloud Box for later without using a running slot, stop it instead: `cb_wait -X POST "$API/v1/cloud-boxes/$BOX_ID/stop"` answers once it is `stopped`. `POST /v1/cloud-boxes/{id}/start`, also with `cb_wait`, restores it with the same ID, credential, and state, and answers once it is `running`. A stopped Cloud Box answers AWS calls with `ServiceUnavailable`.
 - Delete Cloud Boxes and Snapshots by the IDs you created.
-- After deleting a Cloud Box, remove its files from `CB_DIR`, which hold its credential: `rm -f "${CB_DIR:?}/${BOX_ID:?}".*`.
+- After deleting a Cloud Box, remove its files from `CB_DIR`, which hold its credential: `rm -rf "${CB_DIR:?}/${BOX_ID:?}".*`.
 - Deleting a Cloud Box keeps its Snapshots. Delete a Snapshot only when it is one you saved and the user does not want to keep it: `cb -X DELETE "$API/v1/cloud-box-snapshots/$SAVED_SNAPSHOT_ID"`.
 - Deleting a Snapshot returns 409 `snapshot_in_use` while any Cloud Box started from it exists. Catalog Snapshots cannot be deleted (403).
 - Never delete Cloud Boxes or Snapshots you did not create unless the user asks.
