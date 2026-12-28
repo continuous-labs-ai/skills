@@ -146,7 +146,7 @@ To let several agents work at once, start one Cloud Box for each from the same S
 
 ## Clean up
 
-Delete every Cloud Box you create when the task is done, including after a failure, unless the user wants to keep it: then say that it uses credit while it runs. Delete it last, after your checks have passed, so you do not need to start another one to retry a step. A Cloud Box keeps running, and its credential stays valid, until it is stopped or deleted. This deletes the one in `BOX_ID`, so check first that it holds the ID you mean, not one the user wants to keep. Repeat it for every other ID you wrote down:
+Delete every Cloud Box you create when the task is done, including after a failure, unless the user wants to keep it: then say that it uses credit while it runs. Delete it last, after your checks have passed, so you do not need to start another one to retry a step. A Cloud Box keeps running, and its credential stays valid, until it is stopped or deleted. This deletes the one in `BOX_ID`, so check first that it holds the ID you mean, not one the user wants to keep. Repeat it for each other Cloud Box you created and nobody wants to keep:
 
 ```bash
 cb -X DELETE "$API/v1/cloud-boxes/$BOX_ID" && echo "deleted $BOX_ID"   # works in any status
