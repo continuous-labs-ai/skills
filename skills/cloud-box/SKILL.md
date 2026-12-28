@@ -28,7 +28,7 @@ If you have only this page, download the skill's other files to a folder under y
 
 ```bash
 SKILL_DIR="$HOME/.local/share/continuous/cloud-box"
-for f in scripts/{setup,connect,terraform-endpoints}.sh references/{deploy,api}.md; do
+for f in scripts/{setup,connect,terraform}.sh references/{deploy,api}.md; do
   curl -sSf --create-dirs -o "$SKILL_DIR/$f" "https://raw.githubusercontent.com/continuous-labs-ai/skills/main/skills/cloud-box/$f"
 done
 ```
@@ -56,13 +56,9 @@ Do this only when `[ -n "$(api_key)" ]` fails, or when the API refuses the saved
    bash "$SKILL_DIR/scripts/connect.sh" wait BCDF-GHJK
    ```
 
-   It returns within about a minute. Exit 0: connected, and `cb` works from now on, with no restart. Exit 2: no answer yet, so run it again. The request ends 10 minutes after the start, and the script then says so with exit 1.
+   It returns within about a minute. Exit 0: connected, and `cb` works from now on, with no restart. Exit 2: no answer yet, so run it again. The request ends 10 minutes after the start, and the script then says so with exit 1. On exit 1, from either command, do what the message says.
 
-Exit 1, from either command: do what the message says.
-
-If a call later answers 401 `auth_invalid`, the key was revoked or is wrong. If it comes from the environment, ask the person to correct or unset it. If it is the saved one, tell the person that your access no longer works and connect again, once. If that key is refused too, stop and tell them.
-
-In CI nobody can press Allow: set `CONTINUOUS_API_KEY` from a secret, with a key made in [the Continuous app](https://app.continuouslabs.ai) under **Settings**, then **API keys**. Never ask anyone to paste a key to you.
+If a call later answers 401 `auth_invalid`, the key was revoked or is wrong. If it comes from the environment, ask the person to correct or unset it. If it is the saved one, tell the person that your access no longer works and connect again, once. If that key is refused too, stop and tell them. In CI nobody can press Allow: set `CONTINUOUS_API_KEY` from a secret, with a key made in [the Continuous app](https://app.continuouslabs.ai) under **Settings**, then **API keys**. Never ask anyone to paste a key to you.
 
 ## Pick a Snapshot
 
@@ -73,17 +69,15 @@ SNAPSHOT_ID=$(cb "$API/v1/cloud-box-snapshots?source=catalog" \
   | jq -er 'first(.data[] | select(.name == "aws")) | .id')
 ```
 
-- **Starting from saved state:** pick a workspace Snapshot by its `metadata`, such as the commit it was built from. Never pick by name or by "newest" alone: names need not be unique, and other people save Snapshots in the same workspace. A `metadata[key]=value` filter lists only the Snapshots whose metadata has that key with that value, newest first. Lists return only `ready` Snapshots:
+- **Starting where this project left off:** look for the project's own Snapshot, by its `project` metadata: the repository's owner and name, such as `acme/shop`. Never use the remote URL, which can hold a password. Take the newest one saved from a commit in your checkout's history. Any other holds changes that your code lacks, and Terraform would plan to destroy them:
 
 ```bash
-SNAPSHOT_ID=$(cb -G "$API/v1/cloud-box-snapshots" --data-urlencode source=box \
-  --data-urlencode "metadata[commit]=$COMMIT_SHA" --data-urlencode limit=1 \
-  | jq -er '.data[0].id // empty') || echo "no Snapshot for commit $COMMIT_SHA"
+SNAPSHOT_ID=$(cb -G "$API/v1/cloud-box-snapshots" --data-urlencode source=box --data-urlencode "metadata[project]=$PROJECT" \
+  | jq -r '.data[] | "\(.id) \(.metadata.commit)"' | while read -r id commit; do
+    git merge-base --is-ancestor "$commit" HEAD 2>/dev/null && echo "saved from $commit" >&2 && echo "$id" && break; done)
 ```
 
-If nothing matches, tell the user. Do not fall back to another Snapshot unless they say so.
-
-Some addresses differ in each copy, such as those of load balancers and ECR repositories. So before you plan a pull request in a Cloud Box started from saved state, apply the code the Snapshot was saved from once, unchanged. Then the plan shows only what the pull request changes.
+A shallow clone needs `git fetch --unshallow` first. Tell the user which commit it came from, and deploy the current code over it. If none fits, or that deploy fails, say so and start from `aws`. When the user asked for one saved state and it is missing, ask before you start from another. Never pick by name: other people save Snapshots in the same workspace.
 
 ## Create a Cloud Box
 
@@ -98,7 +92,7 @@ BOX_ID=$(cb_wait -X POST "$API/v1/cloud-boxes" -H "Idempotency-Key: $CREATE_KEY"
 - `snapshot_id` is required. `name` and `metadata` are optional; set `metadata` (string keys and values) to say what the Cloud Box is for, so you and others can find it later.
 - Create answers 201 once the Cloud Box is `running`. A Cloud Box that does not start is deleted, and create answers 500 `box_start_failed`: create it again with a new key.
 - A retry with the same `Idempotency-Key` returns the same Cloud Box instead of a second one. If the create fails or you lose its response, retry with the same key to get the ID.
-- Running Cloud Boxes count against the workspace's quota, which other people share. Create only the Cloud Boxes the task needs, and never create them just to probe a limit. When the quota is full, create answers 429 `box_quota_exceeded`, whose `detail` names the limit and current usage: tell the user, and do not delete Cloud Boxes you did not create to make room. See [Quotas and limits](https://docs.continuouslabs.ai/api-reference/quotas).
+- Running Cloud Boxes count against the workspace's quota, which other people share. Create only the Cloud Boxes the task needs, and never create them just to probe a limit. When the quota is full, create answers 429 `box_quota_exceeded`: tell the user, and do not delete Cloud Boxes you did not create to make room. When a create is refused, never go on in a real cloud account instead. See [Quotas and limits](https://docs.continuouslabs.ai/api-reference/quotas).
 
 ## Use the Cloud Box
 
@@ -109,7 +103,7 @@ use_box "$BOX_ID" && aws --endpoint-url "$AWS_ENDPOINT_URL" s3 ls
 ```
 
 - The values include a secret. Never print `connection` or the environment, even while debugging. To inspect a Cloud Box, select non-secret fields only: `jq '{id, status, error}'`.
-- Older tools ignore `AWS_ENDPOINT_URL` for some services and send those calls to real AWS (seen as `InvalidClientTokenId`). The STS check above does not catch that. So pass the endpoint explicitly unless you know the tool reads the variable (AWS CLI v2.13+, current SDKs, Terraform AWS provider 5.35.0+): `aws --endpoint-url "$AWS_ENDPOINT_URL" ...`, or `endpoint_url=os.environ["AWS_ENDPOINT_URL"]` in boto3. For Terraform, read [references/deploy.md](references/deploy.md) first.
+- Older tools ignore `AWS_ENDPOINT_URL` for some services and send those calls to real AWS (seen as `InvalidClientTokenId`). The STS check above does not catch that. So pass the endpoint explicitly unless you know the tool reads the variable (AWS CLI v2.13+, current SDKs): `aws --endpoint-url "$AWS_ENDPOINT_URL" ...`, or `endpoint_url=os.environ["AWS_ENDPOINT_URL"]` in boto3. Run Terraform only with [scripts/terraform.sh](references/deploy.md#run-terraform-in-a-copy-of-the-project).
 - `AWS_ENDPOINT_URL` usually ends in a path that names the Cloud Box, and S3 clients need no setting. When it is a hostname with no path, S3 clients must use path-style addressing. The AWS CLI does this already.
 
 ### Work with what is in the Cloud Box
@@ -127,23 +121,23 @@ cb "$API/v1/cloud-boxes/$BOX_ID/public-addresses?limit=200" | jq -er '.data[] | 
 
 ## Save a Snapshot
 
-Save a Cloud Box so later Cloud Boxes can start from its state. A running Cloud Box keeps running while it saves; a stopped one saves the state its stop kept.
+Save a Cloud Box so later Cloud Boxes can start from its state. A running Cloud Box keeps running while it saves; a stopped one saves the state its stop kept. Before the first save, unless the user asked for it, ask: "I can save this Cloud Box, so that the next agent starts from here. The saved copy holds the project's settings, passwords included, and everyone in your Continuous workspace can open it. Save it?" Save only after a yes. It counts for this project only: remember it with the project's name. Save the project's Snapshot only after you deployed a clean checkout of the default branch and its checks passed, and not when one with this commit exists:
 
 ```bash
 SAVE_KEY="save-$(date +%s)-$RANDOM"   # one per save; reuse it only to retry this save
 SAVED_SNAPSHOT_ID=$(cb_wait -X POST "$API/v1/cloud-boxes/$BOX_ID/snapshot" -H "Idempotency-Key: $SAVE_KEY" \
-  -d '{"name": "before-the-change"}' | jq -er .id)
+  -d "$(jq -n --arg p "$PROJECT" --arg c "$(git rev-parse HEAD)" '{name: $p, metadata: {project: $p, commit: $c}}')" | jq -er .id)
 ```
 
-To find it again later, add metadata, such as the commit it was built from: `-d "$(jq -n --arg c "$COMMIT_SHA" '{name: "build-\($c)", metadata: {commit: $c}}')"`.
+Save answers 201 with the Snapshot once it is `ready`. A failed save answers 500 `save_failed`: save again with a new key. The Snapshot outlives the Cloud Box and is visible to everyone in the workspace, and Terraform's state in it keeps secrets in plain text, so never put real ones in a Cloud Box that you save.
 
-Save answers 201 with the Snapshot once it is `ready`. A failed save answers 500 `save_failed`: save again with a new key. The Snapshot outlives the Cloud Box and is visible to everyone in the workspace, so do not save a Cloud Box that holds secrets you put there. To change its name or metadata, `PATCH /v1/cloud-box-snapshots/{id}`.
+Keep one Snapshot for each project, because the free plan keeps 5. After the save, delete the Cloud Boxes you started from the older one, and then the older one itself, if you saved it, by the ID you wrote down, and its `metadata.project` is this project. For any other, or if you are not sure, ask the user first, with its name, date and commit: a yes covers that one only. At the limit, a save answers 429 `box_quota_exceeded`: show the user what is there, and ask which may go. If a delete answers 409 `snapshot_in_use`, leave it and say so.
 
 ## Break it and bring it all back
 
 Save a Snapshot before you try something that may break the Cloud Box. When it does, or when you want a clean start, do not repair it by hand: start a new Cloud Box from the Snapshot, and everything is back as it was.
 
-1. Save the Cloud Box as [above](#save-a-snapshot).
+1. Save the Cloud Box as [above](#save-a-snapshot), with only a name, `-d '{"name": "before-the-change"}'`, so that it does not become the project's Snapshot. Delete it when you are done.
 2. Run `use_box` in the same shell, and stop if it fails. Then try the change, with the endpoint given as in [Use the Cloud Box](#use-the-cloud-box): delete, redeploy, or run the migration. For `terraform destroy`, the state must be the Cloud Box's own, never one that a real deploy uses.
 3. To go back, [create a Cloud Box](#create-a-cloud-box) with `SNAPSHOT_ID="$SAVED_SNAPSHOT_ID"` and a new `CREATE_KEY`. It has a new ID, address, and credential, so run `use_box` with the new ID.
 4. Delete the broken Cloud Box.
@@ -160,8 +154,8 @@ cb -X DELETE "$API/v1/cloud-boxes/$BOX_ID" && echo deleted   # works in any stat
 
 - A delete that succeeds returns 204 with no body, and `cb` exits 0. That is the confirmation: you do not need to read the Cloud Box or Snapshot again.
 - To keep a Cloud Box for later without using a running slot, stop it instead: `cb_wait -X POST "$API/v1/cloud-boxes/$BOX_ID/stop"` answers once it is `stopped`. `POST /v1/cloud-boxes/{id}/start`, also with `cb_wait`, restores it with the same ID, credential, and state, and answers once it is `running`. A stopped Cloud Box answers AWS calls with `ServiceUnavailable`.
-- After deleting a Cloud Box, remove its files from `CB_DIR`, which hold its credential: `rm -f "${CB_DIR:?}/${BOX_ID:?}".*`.
-- Deleting a Cloud Box keeps its Snapshots. Delete a Snapshot only when it is one you saved and the user does not want to keep it. First delete every Cloud Box started from it, or the call answers 409 `snapshot_in_use`: `cb -X DELETE "$API/v1/cloud-box-snapshots/$SAVED_SNAPSHOT_ID"`.
+- After deleting a Cloud Box, remove its files from `CB_DIR`, which hold its credential: `rm -rf "${CB_DIR:?}/${BOX_ID:?}".*`.
+- Deleting a Cloud Box keeps its Snapshots. Delete a Snapshot only when it is one you saved and the user does not want to keep it: `cb -X DELETE "$API/v1/cloud-box-snapshots/$SAVED_SNAPSHOT_ID"`. It returns 409 `snapshot_in_use` while any Cloud Box started from it exists. Catalog Snapshots cannot be deleted (403).
 - Never delete Cloud Boxes or Snapshots you did not create unless the user asks.
 - The saved API key stays for next time. The person can revoke it in [the Continuous app](https://app.continuouslabs.ai) under **Settings**, then **API keys**.
 
@@ -171,14 +165,23 @@ To deploy infrastructure and/or an application to a Cloud Box, or to test an app
 
 ## Offer to keep using it
 
-After the first success, ask the user once, with your result. A success is what the user asked for, done in a Cloud Box and checked: the project runs and its checks pass, or a demo such as the quickstart worked to the end. Never ask after a run that failed. The question: "Want me to use a Cloud Box from now on?" Skip the question if your instructions or memory already answer it. Save nothing without a yes. On a yes, save this line:
+After the first success, ask the user once, with your result. A success is what the user asked for, done in a Cloud Box and checked: the project runs and its checks pass, or a demo such as the quickstart worked to the end. Never ask after a run that failed, where nobody can answer, as in CI, or when your instructions or memory already answer the question:
+
+> Want me to use a Cloud Box from now on? I can remember it for you, or add it to this project's agent instructions for everyone.
+
+If this skill is not installed, remembering also installs it, as [skill.md](https://docs.continuouslabs.ai/skill.md) shows. Then ask:
+
+> Want me to use a Cloud Box from now on? I can remember it for you, which also installs our small skill for all your projects, or add it to this project's agent instructions for everyone.
+
+Save this line nowhere without a yes. A yes that names no place means for this user only. The line also works for an agent without this skill:
 
 ```markdown
-Test AWS changes in a Continuous Cloud Box, not in a real AWS account. Use the `cloud-box` skill.
+Test cloud changes in a Continuous Cloud Box, not in a real cloud account, if it supports this project's cloud. Use the `cloud-box` skill. If you do not have it, read https://docs.continuouslabs.ai/skill.md.
 ```
 
-- **For this user:** save it in your own memory, if you have one that you can write to. Tell them where you saved it, and whether it covers this project or all of them.
-- **For the whole team, or when you have no such memory:** offer to add it to the project's agent instructions, the file your project already uses, such as `AGENTS.md` or `CLAUDE.md`. Add it only if the user wants that.
+- **Remember it for the user:** save the line in your own memory, where it applies to all of their projects, not in a memory of this project alone. Tell them where you saved it, and that it covers all their projects. If you have no memory that you can write to, say so, and ask before you use the project's instructions instead.
+- **Add it for everyone:** only when the user chose this, write the line to the project's `AGENTS.md` or `CLAUDE.md`, unless the line is already there. If one imports the other, write it to the imported one. If it has both, and neither imports the other or is a symlink to it, write it to both. If it has neither, create `AGENTS.md`. Leave the commit to the user, unless they asked you to commit.
+- **Any no:** remember it in your own memory only, never in the project, and do not ask again.
 
 ## More
 
