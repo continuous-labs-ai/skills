@@ -57,6 +57,7 @@ Use the stable `code` in programs and show `detail` to people. The [Errors](http
 | 400 | `bad_request` | The `cursor` or a filter is invalid, or the JSON body is malformed. |
 | 400 | `validation` | The request violates the schema, for example a missing `snapshot_id` or metadata past its limits. |
 | 401 | `auth_invalid` | The API key is missing or invalid. |
+| 402 | `out_of_credit` | Create or start in an organization that has used all its credit. Its Cloud Boxes are stopped and keep their data. Show the user `detail`, which says what an organization admin can do, and stop. Never go on in a real cloud account instead. |
 | 403 | `auth_forbidden` | The request changes or deletes a catalog Snapshot. |
 | 404 | `box_not_found`, `snapshot_not_found` | The ID is unknown, in the path or in a create's `snapshot_id`. |
 | 409 | `box_starting` | A create or start still starting after about 60 seconds: send it again. A save or stop of a Cloud Box that is still starting: wait until it is `running`. |
@@ -67,7 +68,8 @@ Use the stable `code` in programs and show `detail` to people. The [Errors](http
 | 409 | `snapshot_in_use` | Delete a Snapshot that Cloud Boxes started from. Delete them first. |
 | 409 | `idempotency_conflict` | A request reuses an `Idempotency-Key` with a different request. |
 | 413 | `state_too_large` | Save a Cloud Box whose state is over the state limit. |
-| 429 | `box_quota_exceeded` | Create or start finds the workspace at its limit of running Cloud Boxes. `detail` names the limit and usage ([Quotas and limits](https://docs.continuouslabs.ai/api-reference/quotas)). |
+| 429 | `box_quota_exceeded` | Create or start finds the workspace at its limit of running Cloud Boxes. Stop or delete one you created, or tell the user ([Quotas and limits](https://docs.continuouslabs.ai/api-reference/quotas)). Never go on in a real cloud account instead. |
+| 429 | `box_quota_exceeded` | Save finds the workspace at its limit of saved Snapshots, which is 5 on the free plan, Hobby. Delete one you saved and no longer need, or ask the user which one may go. |
 | 500 | `box_start_failed` | The Cloud Box did not start. A create deleted it: create it again with a new key. A start left it stopped. |
 | 500 | `save_failed` | The save failed. Save again with a new `Idempotency-Key`. |
 | 503 | `box_unreachable` | The Cloud Box did not answer a public-addresses call. Retry after a short delay. |
