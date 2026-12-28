@@ -2,61 +2,63 @@
 name: cloud-box
 description: "Give an agent its own cloud with Continuous Cloud Box: deploy to it, break it, and bring it all back from a Snapshot, without touching a real AWS account. Use when a task needs AWS and no account is safe to change: deploying or testing infrastructure (Terraform, CloudFormation, the AWS CLI) or an application, running integration or end-to-end tests that need AWS services, reproducing a cloud bug or an access-denied error, trying something destructive such as terraform destroy, or giving each parallel agent or pull request its own environment. Also use when the user asks for an AWS sandbox, a test AWS account or a LocalStack alternative, or mentions Cloud Box, Cloud Box Snapshots or Continuous."
 license: Apache-2.0
-compatibility: Requires curl 7.76+, jq, network access to the Continuous API, and a Continuous API key in CONTINUOUS_API_KEY.
+compatibility: Requires the AWS CLI, curl 7.76+, jq, network access to the Continuous API, and a person who presses Allow once or an API key in CONTINUOUS_API_KEY.
 metadata:
   author: continuous-labs-ai
-  version: "0.5.6"
+  version: "0.6.0"
 ---
 
 # Cloud Box
 
-A Cloud Box is a cloud of your own to work in. It has its own address and its own credential, separate from any real AWS account. An `aws` Cloud Box behaves like an AWS account: the AWS CLI, AWS SDKs, Terraform, and other AWS tools work against it. A Snapshot keeps everything in a Cloud Box. Every new Cloud Box starts from a Snapshot, with all of it back.
+A Cloud Box is a cloud of your own to work in. It has its own address and its own credential, separate from any real cloud account. It speaks your cloud's own API, so the tools you already use just work. A Snapshot keeps everything in a Cloud Box. Every new Cloud Box starts from a Snapshot, with all of it back.
 
 So work freely in a Cloud Box you created: deploy the whole system, change permissions, delete things, run `terraform destroy`. Run `use_box` first, so that you change the Cloud Box and not a real account. Save a Snapshot, and you can [bring it all back](#break-it-and-bring-it-all-back).
 
-A Cloud Box is for building and testing. Do not use it for production traffic, or when the user asks you to change their real AWS account. A unit test that needs no cloud does not need one. AWS is available today; Google Cloud and Azure are coming soon.
+A Cloud Box is for building and testing. Do not use it for production traffic, or when the user asks you to change their real cloud account. A unit test that needs no cloud does not need one. AWS today. Google Cloud and Azure are coming soon.
 
 ## Setup
 
+Set `SKILL_DIR` to this skill's folder, and start every command with this line, because shell state may not survive between your tool calls:
+
 ```bash
-API="${CONTINUOUS_API_URL:-https://api.continuouslabs.ai}"
-# The key goes to curl through a file descriptor, because arguments show in `ps`.
-cb() { curl -sS --fail-with-body --config <(printf 'header = "Authorization: Bearer %s"\n' "$(printf %s "${CONTINUOUS_API_KEY:-${CONTINUOUS_API_KEY_AUTH:-}}" | tr -d '\r\n')") -H 'Content-Type: application/json' "$@"; }
-cb_wait() {  # cb for create, start, stop, and save: sends the same request again while the Cloud Box is still moving
-  local out i
-  for i in $(seq 30); do
-    out=$(cb "$@") && { printf '%s\n' "$out"; return 0; }
-    case $(jq -r '.code? // empty' <<<"$out" 2>/dev/null) in
-      box_starting|box_stopping|save_in_progress) sleep 2 ;;
-      *) printf '%s\n' "$out" >&2; return 1 ;;
-    esac
-  done
-  printf '%s\n' "$out" >&2; return 1
-}
-CB_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/continuous/cloud-boxes"   # saved connections, one file per Cloud Box
-(umask 077; mkdir -p "$CB_DIR" 2>/dev/null) || true
-use_box() {  # usage: use_box BOX_ID; points AWS tools in this shell at the Cloud Box
-  local file="" conn vars lost="AWS commands in this shell now reach nothing. Run use_box again, or open a new shell for your own account."
-  unset AWS_PROFILE AWS_SESSION_TOKEN AWS_SECURITY_TOKEN AWS_DEFAULT_PROFILE AWS_ENDPOINT_URL_SQS
-  # Until this succeeds, commands reach nothing: not the last Cloud Box, and not a real account.
-  export AWS_ENDPOINT_URL=http://use-box-failed.invalid AWS_ACCESS_KEY_ID=none AWS_SECRET_ACCESS_KEY=none
-  # Save only in a private folder of your own; without one, fetch each time.
-  if [ -d "$CB_DIR" ] && [ ! -L "$CB_DIR" ] && [ -O "$CB_DIR" ] && [ -w "$CB_DIR" ] && chmod 700 "$CB_DIR"; then file="$CB_DIR/$1.json"; fi
-  if [ -s "$file" ]; then conn=$(cat "$file"); else conn=$(cb "$API/v1/cloud-boxes/$1" | jq -c .connection) || true; fi
-  vars=$(jq -r '.env | to_entries[] | select(.key | test("^[A-Z_][A-Z0-9_]*$")) | "export \(.key)=\(.value | @sh)"' <<<"$conn") || true
-  [ -n "$vars" ] || { echo "No connection for Cloud Box $1. $lost" >&2; return 1; }
-  eval "$vars"
-  if [ -s "$file" ]; then return; fi
-  aws --endpoint-url "$AWS_ENDPOINT_URL" sts get-caller-identity >/dev/null || { echo "Cannot reach Cloud Box $1. $lost" >&2; return 1; }
-  [ -z "$file" ] || (umask 077; printf '%s\n' "$conn" >"$file") || rm -f "$file"
-}
+. "$SKILL_DIR/scripts/setup.sh"   # defines API, cb, cb_wait, use_box, and CB_DIR
 ```
 
-- The API key resolves to one workspace, so no workspace header is needed. Never print it, log it, or write it to a file. `cb` reads it from `CONTINUOUS_API_KEY`, or from `CONTINUOUS_API_KEY_AUTH` when only that older name is set. If neither is set, stop and ask the user to create a key in [the Continuous app](https://app.continuouslabs.ai) under **Settings**, then **API keys**, and set it in the environment. Where nobody can answer, as in CI, fail with those steps. Signing up needs no card and comes with [free credit](https://docs.continuouslabs.ai/plans). Do not ask them to paste the key. See [Authentication](https://docs.continuouslabs.ai/api-reference/authentication).
-- `cb` exits non-zero on an HTTP error and prints the error body: `{"code": "...", "detail": "..."}`. Check every call. Use the stable `code` in your logic, and show `detail` to the user.
-- Create, start, stop, and save wait until the Cloud Box is done, for about 60 seconds. One still moving after that answers 409 `box_starting`, `box_stopping`, or `save_in_progress` and keeps going. `cb_wait` then sends the same request again, which waits on the same Cloud Box or save. It prints the error to stderr when a call fails for another reason. See [Errors](https://docs.continuouslabs.ai/api-reference/errors).
+If you have only this page, download the skill's other files to a folder under your home, not to `/tmp`, where other users can write, and read the scripts first. This page's links are paths in that folder:
+
+```bash
+SKILL_DIR="$HOME/.local/share/continuous/cloud-box"
+for f in scripts/{setup,connect,terraform}.sh references/{deploy,api}.md; do
+  curl -sSf --create-dirs -o "$SKILL_DIR/$f" "https://raw.githubusercontent.com/continuous-labs-ai/skills/main/skills/cloud-box/$f"
+done
+```
+
+- `cb` takes the API key from `CONTINUOUS_API_KEY`, then `CONTINUOUS_API_KEY_AUTH`, then the file that [Connect](#connect) saves, so later calls and later sessions have it too. It resolves to one workspace, so no workspace header is needed. Never print the key, log it, send it to a Cloud Box, or copy it into a project. See [Authentication](https://docs.continuouslabs.ai/api-reference/authentication).
+- `cb` sends one API request. When it fails, it exits non-zero, shows the error on stderr as `{"code": "...", "detail": "..."}`, and prints only `null`. A pipe hides its exit status, so read a result with `jq -e`, which then fails too. Show `detail` to the user. To use the stable `code` in your logic, call `cb_raw`, which prints the error body on stdout instead.
+- Create, start, stop, and save wait until the Cloud Box is done, for about 60 seconds. One still moving after that answers 409 `box_starting`, `box_stopping`, or `save_in_progress` and keeps going. `cb_wait` then sends the same request again, which waits on the same Cloud Box or save. See [Errors](https://docs.continuouslabs.ai/api-reference/errors).
 - Build request bodies with `jq -n --arg`, never by pasting values into JSON strings.
-- Shell state may not survive between your tool calls. Start each command with this block (in a script, save it to a file and source it), and write down the IDs you create (Cloud Boxes and Snapshots) as you go, so you can always clean them up.
+- Write down the IDs you create (Cloud Boxes and Snapshots) as you go, so you can always clean them up.
+
+## Connect
+
+Do this only when `[ -n "$(api_key)" ]` fails, or when the API refuses the saved key. A person allows you with one click, and nobody copies a key.
+
+1. Start, with your own product's name. It returns at once and prints a message with a link and a code:
+
+   ```bash
+   bash "$SKILL_DIR/scripts/connect.sh" start "Claude Code"
+   ```
+
+2. Write that message to the person yourself, word for word, before you wait. They may not see a command's output, or see it only after the command ends. If they see your text only when your turn ends, end it here, and go on when they answer.
+3. Wait, in a separate command, with the code from the message:
+
+   ```bash
+   bash "$SKILL_DIR/scripts/connect.sh" wait BCDF-GHJK
+   ```
+
+   It returns within about a minute. Exit 0: connected, and `cb` works from now on, with no restart. Exit 2: no answer yet, so run it again. The request ends 10 minutes after the start, and the script then says so with exit 1. On exit 1, from either command, do what the message says.
+
+If a call later answers 401 `auth_invalid`, the key was revoked or is wrong. If it comes from the environment, ask the person to correct or unset it. If it is the saved one, tell the person that your access no longer works and connect again, once. If that key is refused too, stop and tell them. Where nobody can press Allow, as in CI, do not start a request. Fail, and say how to fix it: set `CONTINUOUS_API_KEY` from a secret, with a key made in [the Continuous app](https://app.continuouslabs.ai) under **Settings**, then **API keys**. Never ask anyone to paste a key to you.
 
 ## Pick a Snapshot
 
@@ -111,7 +113,7 @@ use_box "$BOX_ID" && aws --endpoint-url "$AWS_ENDPOINT_URL" s3 ls
 - A Cloud Box can have many public addresses, one for each internet-facing resource, such as an internet-facing load balancer, a CloudFront distribution, an API Gateway API, a Lambda function URL, or an EKS cluster endpoint with public access. A load balancer's `DNSName` is the host of its public address, so match by host when you don't choose the name, as for a load balancer that Kubernetes creates. List them, and pick one by `name` or host, never by position. The list comes a page at a time, like every list:
 
 ```bash
-cb "$API/v1/cloud-boxes/$BOX_ID/public-addresses?limit=200" | jq -r '.data[] | "\(.name)\t\(.url)"'
+cb "$API/v1/cloud-boxes/$BOX_ID/public-addresses?limit=200" | jq -er '.data[] | "\(.name)\t\(.url)"'
 ```
 
 - The list is empty until an internet-facing resource exists, so poll for it after a deploy. As with an internet-facing load balancer in AWS, the service behind it must do its own authentication, and must allow a browser frontend's origin in CORS.
@@ -152,11 +154,10 @@ cb -X DELETE "$API/v1/cloud-boxes/$BOX_ID" && echo deleted   # works in any stat
 
 - A delete that succeeds returns 204 with no body, and `cb` exits 0. That is the confirmation: you do not need to read the Cloud Box or Snapshot again.
 - To keep a Cloud Box for later without using a running slot, stop it instead: `cb_wait -X POST "$API/v1/cloud-boxes/$BOX_ID/stop"` answers once it is `stopped`. `POST /v1/cloud-boxes/{id}/start`, also with `cb_wait`, restores it with the same ID, credential, and state, and answers once it is `running`. A stopped Cloud Box answers AWS calls with `ServiceUnavailable`.
-- Delete Cloud Boxes and Snapshots by the IDs you created.
 - After deleting a Cloud Box, remove its files from `CB_DIR`, which hold its credential: `rm -rf "${CB_DIR:?}/${BOX_ID:?}".*`.
-- Deleting a Cloud Box keeps its Snapshots. Delete a Snapshot only when it is one you saved and the user does not want to keep it: `cb -X DELETE "$API/v1/cloud-box-snapshots/$SAVED_SNAPSHOT_ID"`.
-- Deleting a Snapshot returns 409 `snapshot_in_use` while any Cloud Box started from it exists. Catalog Snapshots cannot be deleted (403).
+- Deleting a Cloud Box keeps its Snapshots. Delete a Snapshot only when it is one you saved and the user does not want to keep it: `cb -X DELETE "$API/v1/cloud-box-snapshots/$SAVED_SNAPSHOT_ID"`. It returns 409 `snapshot_in_use` while any Cloud Box started from it exists. Catalog Snapshots cannot be deleted (403).
 - Never delete Cloud Boxes or Snapshots you did not create unless the user asks.
+- The saved API key stays for next time. The person can revoke it in [the Continuous app](https://app.continuouslabs.ai) under **Settings**, then **API keys**.
 
 ## Deploy and test an application
 

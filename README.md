@@ -2,15 +2,21 @@
 
 Give your agent its own cloud. Break it. Bring it all back.
 
+Nothing to install. Nothing to keep running. Press Allow.
+
+It speaks your cloud's own API, so the tools you already use just work. AWS today. Google Cloud and Azure are coming soon.
+
 These skills teach coding agents to use Continuous products. Each skill follows the [Agent Skills](https://agentskills.io/specification) format: a folder under `skills/` with a `SKILL.md`.
 
 | Skill | What it does |
 | --- | --- |
-| [cloud-box](skills/cloud-box/SKILL.md) | Gives an agent its own cloud to deploy to, break, and bring back from a Snapshot, without touching a real AWS account. |
+| [cloud-box](skills/cloud-box/SKILL.md) | Gives an agent its own cloud to deploy to, break, and bring back from a Snapshot, without touching a real cloud account. |
 
 ## Install
 
-Every skill needs a Continuous API key in `CONTINUOUS_API_KEY`. Create one in [the Continuous app](https://app.continuouslabs.ai) under **Settings**, then **API keys**. Signing up needs no card and comes with [free credit](https://docs.continuouslabs.ai/plans). The [Continuous docs](https://docs.continuouslabs.ai) cover the API in full.
+Add the skill to your agent. The first time it needs a Cloud Box, it shows you a link and a code: sign up or sign in, check the code and press **Allow**. Signing up needs no card and comes with [free credit](https://docs.continuouslabs.ai/plans). The skill calls Continuous with `curl` and `jq`.
+
+In CI, set `CONTINUOUS_API_KEY` to a key from [the Continuous app](https://app.continuouslabs.ai), under **Settings**, then **API keys**. The [Continuous docs](https://docs.continuouslabs.ai) cover the API in full.
 
 | Agent | Install |
 | --- | --- |

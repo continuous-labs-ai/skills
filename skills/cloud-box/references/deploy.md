@@ -1,6 +1,6 @@
 # Deploy to a Cloud Box
 
-Read this when a task deploys infrastructure or an application to a Cloud Box, or tests an application against one. It covers what differs from deploying to AWS. It uses the Setup block, `use_box`, Snapshots, and public addresses from [SKILL.md](../SKILL.md).
+Read this when a task deploys infrastructure or an application to a Cloud Box, or tests an application against one. It covers what differs from deploying to AWS. It uses Setup, `use_box`, Snapshots, and public addresses from [SKILL.md](../SKILL.md).
 
 ## Deploy infrastructure
 
@@ -14,7 +14,7 @@ Use the same tool and code that deploy to AWS, against a Cloud Box created from 
 
 ### Run Terraform in a copy of the project
 
-Never run Terraform in the project's own folder: its state, its backend, and the `profile`, keys, `assume_role` or `endpoints` in its provider blocks belong to a real deploy. This script makes a temporary copy in which all of these point at the Cloud Box, runs your command there, and deletes the copy. It needs Terraform 1.6 and works with AWS provider 4 and later. Set `SKILL_DIR` to this skill's folder. If you have only this page, download [the script](https://raw.githubusercontent.com/continuous-labs-ai/skills/main/skills/cloud-box/scripts/terraform.sh), read it, and run that. After `use_box`, in the folder you plan in:
+Never run Terraform in the project's own folder: its state, its backend, and the `profile`, keys, `assume_role` or `endpoints` in its provider blocks belong to a real deploy. This script makes a temporary copy in which all of these point at the Cloud Box, runs your command there, and deletes the copy. It needs Terraform 1.6 and works with AWS provider 4 and later. After `use_box`, in the folder you plan in:
 
 ```bash
 bash "$SKILL_DIR/scripts/terraform.sh" plan   # then apply -auto-approve, output, destroy, and so on
@@ -81,7 +81,7 @@ Each part of the system can run in more than one way, with different trade-offs.
 
 **Hosted frontend preview.** Any branch, including a local one that is not pushed, gets a hosted frontend preview, such as a Vercel preview deployment, with its own Cloud Box for the backend that lives as long as the preview is needed.
 
-- Find the branch's Cloud Box by metadata, and create one only if none exists: `cb -G "$API/v1/cloud-boxes" --data-urlencode "metadata[purpose]=preview" --data-urlencode "metadata[branch]=$BRANCH" | jq -r '.data[0].id // empty'`. Two preview jobs for one branch running at once can create two.
+- Find the branch's Cloud Box by metadata, and create one only if none exists: `cb -G "$API/v1/cloud-boxes" --data-urlencode "metadata[purpose]=preview" --data-urlencode "metadata[branch]=$BRANCH" | jq -r '[.data[].id][0] // empty'`. Two preview jobs for one branch running at once can create two.
 - Deploy the preview with the backend's public address as its API base URL, such as `vercel deploy --build-env "API_URL=$BACKEND_URL" --env "API_URL=$BACKEND_URL"`. A backend-only change, deployed to the same Cloud Box, needs no new preview deploy: the public address stays the same.
 - If the frontend's server code calls AWS itself, pass it the `connection.env` variables too.
 - Share the preview URL, optionally with the Cloud Box's `console_url` so reviewers can look at the backend's AWS resources, and delete the Cloud Box when the preview is no longer needed.

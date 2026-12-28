@@ -1,11 +1,13 @@
 # Cloud Box API reference
 
-Base URL: `https://api.continuouslabs.ai`. Every request sends `Authorization: Bearer $CONTINUOUS_API_KEY`; the key resolves to one workspace ([Authentication](https://docs.continuouslabs.ai/api-reference/authentication)). Request and response bodies are JSON. Lists return `{"data": [...], "next_cursor": ...}` and page with `limit` (default 50, at most 200) and an opaque `cursor`, the previous page's `next_cursor`, which is `null` on the last page ([Pagination](https://docs.continuouslabs.ai/api-reference/pagination)). Errors are JSON with a stable `code` and a human-readable `detail` ([Errors](https://docs.continuouslabs.ai/api-reference/errors)).
+Base URL: `https://api.continuouslabs.ai`. Every request except the two `connect` calls sends the API key as `Authorization: Bearer <api-key>`; the key resolves to one workspace ([Authentication](https://docs.continuouslabs.ai/api-reference/authentication)). Request and response bodies are JSON. Lists return `{"data": [...], "next_cursor": ...}` and page with `limit` (default 50, at most 200) and an opaque `cursor`, the previous page's `next_cursor`, which is `null` on the last page ([Pagination](https://docs.continuouslabs.ai/api-reference/pagination)). Errors are JSON with a stable `code` and a human-readable `detail` ([Errors](https://docs.continuouslabs.ai/api-reference/errors)).
 
 ## Calls
 
 | Call | Operation | What it does |
 | --- | --- | --- |
+| `POST /v1/connect` | Start connecting an agent | Asks for an API key, which a person then allows in the Continuous app. `scripts/connect.sh` makes this call and the next one. |
+| `POST /v1/connect/token` | Get the agent's API key | Returns the key once, after the person allowed it. |
 | `GET /v1/cloud-box-snapshots` | List Cloud Box Snapshots | Returns the `ready` Snapshots a Cloud Box can start from, the catalog's and the workspace's, newest first. Query: `source` (`catalog` or `box`), `source_box_id`, `metadata[key]=value` (only Snapshots whose metadata has each given key with the given value), `limit`, `cursor`. |
 | `GET /v1/cloud-box-snapshots/{id}` | Get Cloud Box Snapshot | Returns a Snapshot. |
 | `PATCH /v1/cloud-box-snapshots/{id}` | Update Cloud Box Snapshot | Renames a saved Snapshot, or replaces its metadata (null clears it). Omitted fields keep their current values. |
@@ -56,7 +58,7 @@ Use the stable `code` in programs and show `detail` to people. The [Errors](http
 | --- | --- | --- |
 | 400 | `bad_request` | The `cursor` or a filter is invalid, or the JSON body is malformed. |
 | 400 | `validation` | The request violates the schema, for example a missing `snapshot_id` or metadata past its limits. |
-| 401 | `auth_invalid` | The API key is missing or invalid. |
+| 401 | `auth_invalid` | The API key is missing, wrong or revoked. See [Connect](../SKILL.md#connect). |
 | 402 | `out_of_credit` | Create or start in an organization that has used all its credit. Its Cloud Boxes are stopped and keep their data. Show the user `detail`, which says what an organization admin can do, and stop. Never go on in a real cloud account instead. |
 | 403 | `auth_forbidden` | The request changes or deletes a catalog Snapshot. |
 | 404 | `box_not_found`, `snapshot_not_found` | The ID is unknown, in the path or in a create's `snapshot_id`. |
