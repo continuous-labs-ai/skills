@@ -25,7 +25,7 @@ CB_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/continuous/cloud-boxes"   # saved 
 (umask 077; mkdir -p "$CB_DIR" 2>/dev/null) || true
 use_box() {  # usage: use_box BOX_ID; points AWS tools in this shell at the Cloud Box
   local file="" conn vars lost="AWS commands in this shell now reach nothing. Run use_box again, or open a new shell for your own account."
-  unset AWS_PROFILE AWS_SESSION_TOKEN AWS_SECURITY_TOKEN AWS_DEFAULT_PROFILE AWS_ENDPOINT_URL_SQS
+  unset AWS_PROFILE AWS_SESSION_TOKEN AWS_SECURITY_TOKEN AWS_DEFAULT_PROFILE AWS_ENDPOINT_URL_SQS CLOUD_BOX_PROXY_URL
   # Until this succeeds, commands reach nothing: not the last Cloud Box, and not a real account.
   export AWS_ENDPOINT_URL=http://use-box-failed.invalid AWS_ACCESS_KEY_ID=none AWS_SECRET_ACCESS_KEY=none
   # Save only in a private folder of your own; without one, fetch each time.
@@ -34,6 +34,7 @@ use_box() {  # usage: use_box BOX_ID; points AWS tools in this shell at the Clou
   vars=$(jq -r '.env | to_entries[] | select(.key | test("^[A-Z_][A-Z0-9_]*$")) | "export \(.key)=\(.value | @sh)"' <<<"$conn") || true
   [ -n "$vars" ] || { echo "No connection for Cloud Box $1. $lost" >&2; return 1; }
   eval "$vars"
+  export CLOUD_BOX_PROXY_URL="$(jq -r '.proxy.url // empty' <<<"$conn")"   # holds a password: terraform.sh reads it
   if [ -s "$file" ]; then return; fi
   aws --endpoint-url "$AWS_ENDPOINT_URL" sts get-caller-identity >/dev/null || { echo "Cannot reach Cloud Box $1. $lost" >&2; return 1; }
   [ -z "$file" ] || (umask 077; printf '%s\n' "$conn" >"$file") || rm -f "$file"

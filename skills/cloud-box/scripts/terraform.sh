@@ -4,7 +4,7 @@
 #   ALLOW_PROVIDERS="kubernetes helm" bash terraform.sh plan   lets these also go where the project sends them
 # Terraform never runs in the project itself, whose state, backend and accounts belong to a real deploy. In the copy,
 # the state is in a bucket in the Cloud Box, so that a Snapshot saves it too, and each AWS provider block loses its
-# keys, profile, roles and endpoints, but not its region.
+# keys, profile, roles and endpoints, but not its region. SSH provisioners go through the Cloud Box's proxy.
 # Written for bash 3.2 and the tools of macOS as well.
 set -euo pipefail
 stop() { echo "Terraform did not run. $1" >&2; exit 1; }
@@ -60,7 +60,7 @@ esac
 # The same place each time, because some projects put the path of their folder in their resources.
 copy="$cache/$(printf %s "$AWS_ENDPOINT_URL $root" | cksum | tr ' ' '-')"
 (umask 077 && mkdir "$copy") 2>/dev/null || stop "Another run is using $copy. If none is, delete that folder and try again."
-trap 'rm -rf "$copy" "$copy.home"' EXIT
+trap 'rm -rf "$copy" "$copy.home" "$copy.proxy"' EXIT
 export COPYFILE_DISABLE=1   # macOS would add a ._ file for some files
 tar -C "$root" --exclude=.git --exclude=.terraform --exclude='*.tfstate*' -cf - . | tar -C "$copy" -xpf -
 chmod 700 "$copy"   # tar gives it the project's mode, and the copy can hold secrets
@@ -146,6 +146,43 @@ while IFS='|' read -r module provider alias; do
     *) printf '%s\n' "$block" >>"$dir/$override" ;;
   esac
 done <<<"$used"
+
+# From outside, only the Cloud Box's proxy reaches an instance's public address, and Terraform's SSH client takes a
+# proxy only from a connection block. It speaks only plain HTTP to one, which the proxy takes on port 80: its password
+# crosses the network unencrypted, and SSH itself stays encrypted.
+add_proxy='
+  function flush() {
+    if (code ~ /public_(ip|dns)/ && code !~ /proxy_host|winrm/) {
+      printf "    proxy_host = \"%s\"\n    proxy_port = 80\n", ENVIRON["proxy_host"]
+      printf "    proxy_user_name = \"%s\"\n    proxy_user_password = \"%s\"\n", ENVIRON["proxy_user"], ENVIRON["proxy_password"]
+      changed = 1
+    }
+    printf "%s", raw; raw = code = ""; depth = 0
+  }
+  { line = $0; if (line ~ /^[ \t]*(#|\/\/)/) line = "" }
+  depth == 0 { print; if (line ~ /^[ \t]*connection[ \t]*[{][ \t\r]*((#|\/\/).*)?$/) depth = 1; next }
+  { raw = raw $0 "\n"; code = code line "\n"; depth += gsub(/[{]/, "", line) - gsub(/[}]/, "", line); if (depth <= 0) flush() }
+  END { printf "%s", raw; exit !changed }'
+proxy='^https?://([A-Za-z0-9._~-]+):([A-Za-z0-9._~-]+)@([A-Za-z0-9.-]+)(:[0-9]+)?/?$'
+if [ "$1" = apply ] || [ "$1" = destroy ]; then
+  if [[ "${CLOUD_BOX_PROXY_URL:-}" =~ $proxy ]]; then
+    export proxy_user="${BASH_REMATCH[1]}" proxy_password="${BASH_REMATCH[2]}" proxy_host="${BASH_REMATCH[3]}"
+    changed=
+    while read -r dir; do
+      case "$(cd "$dir" && pwd -P)/" in "$copy"/*) ;; *) continue ;; esac
+      for file in "$dir"/*.tf; do
+        [ -f "$file" ] || continue
+        if awk "$add_proxy" "$file" >"$copy.proxy"; then
+          mv "$copy.proxy" "$file"   # a new file, so a link never leads outside the copy
+          changed="$changed ${file#./}"
+        fi
+      done
+    done < <({ echo .; jq -r '.Modules[].Dir' .terraform/modules/modules.json 2>/dev/null; } | sort -u)
+    [ -z "$changed" ] || echo "SSH provisioners go through the Cloud Box's proxy, set only in the temporary copy:$changed. Your project is unchanged. To leave this out, unset CLOUD_BOX_PROXY_URL." >&2
+    unset proxy_user proxy_password proxy_host
+  fi
+fi
+unset CLOUD_BOX_PROXY_URL   # a local-exec command has no use for the password
 
 # From here on, ~ is an empty folder, so that the project cannot overwrite a file such as ~/.kube/config.
 (umask 077 && mkdir -p "$copy.home")
