@@ -28,6 +28,19 @@ bash "$SKILL_DIR/scripts/terraform.sh" plan   # then apply -auto-approve, output
 - In a Cloud Box started from a Snapshot, some addresses differ, such as those of load balancers and ECR repositories, so the first plan changes the values that hold them. Read that plan before you apply it. If it destroys something that your change does not explain, stop and tell the user.
 - Terraform does not notice the new URL of an SQS queue. If the project passes that URL to something else, recreate the queue: `apply -replace=aws_sqs_queue.NAME`.
 
+### Update an outdated project
+
+When something outdated in the project fails here, or AWS refuses it, propose a small update that is also right on AWS and keeps the application doing the same thing. Try it in a copy of the repository first. Then tell the user what changes, whether AWS needs it or only advises it, and what the next real `terraform plan` would do because of it. Say first if it would replace or delete anything there. Edit the project only after they agree, and in CI only report it. If the Cloud Box lacks something that AWS has, tell the user, and do not change what the project deploys to AWS.
+
+| Outdated | Update |
+| --- | --- |
+| AWS provider before version 4 | AWS still accepts it, but a Cloud Box needs 4 or later. `~> 5.35` is a major upgrade, to plan as a change of its own: leave it to the user |
+| An AMI ID that is not found | Never replace it: on AWS, a new image makes Terraform replace the server. Make the ID the default of a variable, unless it is one already, and pass a current image of the same system only here: `-var=ami=ID` |
+| An EKS version that AWS no longer offers | One in standard support: `aws eks describe-cluster-versions --version-status STANDARD_SUPPORT`. A real cluster goes up one minor version at a time |
+| A Lambda runtime for which AWS creates no new functions, such as `nodejs14.x` | A supported version of the same language. For `go1.x`, build for `provided.al2023` |
+| An argument that AWS provider 6 removed, such as `vpc = true` in `aws_eip` | Its replacement, here `domain = "vpc"` |
+| A launch configuration | A launch template with the same settings. AWS refuses launch configurations to accounts created since October 1, 2024; for others, it is advice |
+
 ## Deploy and test an application
 
 The backend runs in the Cloud Box, on the infrastructure above, deployed as it would be to AWS. Everything else, such as a test suite, a local frontend, or a hosted preview, runs outside and reaches the backend at its load balancer's [public address](../SKILL.md#work-with-what-is-in-the-cloud-box).
