@@ -1,16 +1,32 @@
 # Deploy to a Cloud Box
 
-Read this when a task deploys infrastructure or an application to a Cloud Box, or tests an application against one. It covers what differs from deploying to AWS. It uses the Setup block, `use_box`, Snapshots, and public addresses from [SKILL.md](../SKILL.md).
+Read this when a task deploys infrastructure or an application to a Cloud Box, or tests an application against one. It covers what differs from deploying to AWS. It uses Setup, `use_box`, Snapshots, and public addresses from [SKILL.md](../SKILL.md).
 
 ## Deploy infrastructure
 
 Use the same tool and code that deploy to AWS, against a Cloud Box created from the `aws` catalog Snapshot (an empty AWS account).
 
 - Run `use_box "$BOX_ID"` in the same shell before every plan, apply, or deploy. If it fails, stop: the tool would otherwise use the user's real AWS credentials.
-- **Terraform**: a current AWS provider reads `AWS_ENDPOINT_URL`. No provider block, aliases included, may set `profile`, `assume_role`, `endpoints`, or keys: each overrides the Cloud Box's settings. When `AWS_ENDPOINT_URL` has no path, also set `s3_use_path_style = true`. Never share a state backend with real deploys.
+- **Terraform**: the AWS provider reads `AWS_ENDPOINT_URL` from 5.35.0 on. [Older ones](#terraform-aws-provider-before-5350) need a step first. No provider block, aliases included, may set `profile`, `assume_role`, `endpoints`, or keys: each overrides the Cloud Box's settings. When `AWS_ENDPOINT_URL` has no path, also set `s3_use_path_style = true`. Never share a state backend with real deploys.
 - **CloudFormation, SAM, and CDK**: a current CLI reads `AWS_ENDPOINT_URL`; otherwise pass `--endpoint-url "$AWS_ENDPOINT_URL"`.
 - **Container images** go to the Cloud Box's own ECR: `aws --endpoint-url "$AWS_ENDPOINT_URL" ecr get-login-password | docker login --username AWS --password-stdin <registry>`, where `<registry>` is the host of the repository's `repositoryUri`. Run `docker logout <registry>` when you are done. Workloads in the Cloud Box may name the registry by another host: to roll a new image, keep the name a workload already uses and change only its tag.
 - **Save the result** as a Snapshot, with metadata that identifies the infrastructure code, such as `{"infra": "<git rev-parse HEAD:infra>"}`. Later Cloud Boxes can then start with the infrastructure (and any seed data) in place; find it as in [Pick a Snapshot](../SKILL.md#pick-a-snapshot). Each copy has its own ECR repository URIs and load balancer DNS names, so push images and deploy the backend in each Cloud Box, not before the save.
+
+### Terraform AWS provider before 5.35.0
+
+These versions call the real cloud, not the Cloud Box: up to 5.26 for every service, and from 5.27 to 5.34 for many of them. The calls fail there with an error such as `InvalidClientTokenId`, because the Cloud Box's key is not valid, or they change a real account if the project sets its own credentials. The version is in `terraform version`, after `terraform init`. If it is older:
+
+1. Run this in the folder you plan in, after `use_box`, with the alias of each aliased `aws` provider block, if any:
+
+   ```bash
+   bash "$SKILL_DIR/scripts/terraform-endpoints.sh"   # or: ... terraform-endpoints.sh west east
+   ```
+
+   It writes `cloudbox_override.tf`, which Terraform merges over the project's provider blocks. Copy it into a module's folder if the module has its own `aws` provider block. Run it again for each new Cloud Box, whose address differs.
+2. Plan, apply, and destroy as usual.
+3. Delete the file when you are done, and never commit it: `rm cloudbox_override.tf`.
+
+Do not upgrade the provider to avoid this, even if the project's version constraint allows it: that changes the project. Tell the user if you think it should be upgraded.
 
 ## Deploy and test an application
 
@@ -52,7 +68,7 @@ Each part of the system can run in more than one way, with different trade-offs.
 
 **Hosted frontend preview.** Any branch, including a local one that is not pushed, gets a hosted frontend preview, such as a Vercel preview deployment, with its own Cloud Box for the backend that lives as long as the preview is needed.
 
-- Find the branch's Cloud Box by metadata, and create one only if none exists: `cb -G "$API/v1/cloud-boxes" --data-urlencode "metadata[purpose]=preview" --data-urlencode "metadata[branch]=$BRANCH" | jq -r '.data[0].id // empty'`. Two preview jobs for one branch running at once can create two.
+- Find the branch's Cloud Box by metadata, and create one only if none exists: `cb -G "$API/v1/cloud-boxes" --data-urlencode "metadata[purpose]=preview" --data-urlencode "metadata[branch]=$BRANCH" | jq -r '.data[].id'`. Two preview jobs for one branch running at once can create two.
 - Deploy the preview with the backend's public address as its API base URL, such as `vercel deploy --build-env "API_URL=$BACKEND_URL" --env "API_URL=$BACKEND_URL"`. A backend-only change, deployed to the same Cloud Box, needs no new preview deploy: the public address stays the same.
 - If the frontend's server code calls AWS itself, pass it the `connection.env` variables too.
 - Share the preview URL, optionally with the Cloud Box's `console_url` so reviewers can look at the backend's AWS resources, and delete the Cloud Box when the preview is no longer needed.
