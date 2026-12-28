@@ -4,6 +4,7 @@
 # It sets every endpoint that the installed provider knows, so no service is left on the real cloud.
 set -euo pipefail
 
+rm -f cloudbox_override.tf   # an earlier one with a wrong alias would stop Terraform here
 schema=$(terraform providers schema -json)
 override=$(for alias in "" "$@"; do
   jq -er --arg alias "$alias" --arg url "${AWS_ENDPOINT_URL:?run use_box first}" --arg sqs "${AWS_ENDPOINT_URL_SQS:-$AWS_ENDPOINT_URL}" '
@@ -15,5 +16,5 @@ override=$(for alias in "" "$@"; do
       (.block_types.endpoints.block.attributes | keys[] | "    \(.) = \"\(if . == "sqs" then $sqs else $url end)\""),
       "  }", "}"' <<<"$schema"
 done)
-printf '%s\n' "$override" >cloudbox_override.tf
+printf '%s\n' "# Temporary, from the Continuous cloud-box skill: sends AWS calls to a Cloud Box. Delete it, never commit it." "$override" >cloudbox_override.tf
 echo "Wrote cloudbox_override.tf. Never commit it, and delete it when you are done."

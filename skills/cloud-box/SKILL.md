@@ -21,7 +21,7 @@ A Cloud Box is for building and testing. Do not use it for production traffic, o
 ```bash
 API="${CONTINUOUS_API_URL:-https://api.continuouslabs.ai}"
 # The key goes to curl through a file descriptor, because arguments show in `ps`.
-cb() { curl -sS --fail-with-body --config <(printf 'header = "Authorization: Bearer %s"\n' "${CONTINUOUS_API_KEY:-$CONTINUOUS_API_KEY_AUTH}") -H 'Content-Type: application/json' "$@"; }
+cb() { curl -sS --fail-with-body --config <(printf 'header = "Authorization: Bearer %s"\n' "$(printf %s "${CONTINUOUS_API_KEY:-$CONTINUOUS_API_KEY_AUTH}" | tr -d '\r\n')") -H 'Content-Type: application/json' "$@"; }
 cb_wait() {  # cb for create, start, stop, and save: sends the same request again while the Cloud Box is still moving
   local out i
   for i in $(seq 30); do
@@ -34,19 +34,21 @@ cb_wait() {  # cb for create, start, stop, and save: sends the same request agai
   printf '%s\n' "$out" >&2; return 1
 }
 CB_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/continuous/cloud-boxes"   # saved connections, one file per Cloud Box
-(umask 077; mkdir -p "$CB_DIR")
+(umask 077; mkdir -p "$CB_DIR" 2>/dev/null)
 use_box() {  # usage: use_box BOX_ID; points AWS tools in this shell at the Cloud Box
-  local file="$CB_DIR/$1.json" conn vars
-  unset AWS_PROFILE AWS_SESSION_TOKEN AWS_SECURITY_TOKEN AWS_DEFAULT_PROFILE
-  [ -d "$CB_DIR" ] && [ ! -L "$CB_DIR" ] && [ -O "$CB_DIR" ] && chmod 700 "$CB_DIR" \
-    || { echo "$CB_DIR is missing or not yours: stop" >&2; return 1; }
-  if [ -s "$file" ]; then conn=$(cat "$file"); else conn=$(cb "$API/v1/cloud-boxes/$1" | jq -ec .connection) || return 1; fi
-  vars=$(jq -er '.env | to_entries[] | select(.key | test("^[A-Z_][A-Z0-9_]*$")) | "export \(.key)=\(.value | @sh)"' <<<"$conn") || return 1
+  local file="" conn vars
+  unset AWS_PROFILE AWS_SESSION_TOKEN AWS_SECURITY_TOKEN AWS_DEFAULT_PROFILE AWS_ENDPOINT_URL_SQS
+  # Until this succeeds, commands reach nothing: not the last Cloud Box, and not a real account.
+  export AWS_ENDPOINT_URL=http://use-box-failed.invalid AWS_ACCESS_KEY_ID=none AWS_SECRET_ACCESS_KEY=none
+  # Save only in a private folder of your own; without one, fetch each time.
+  if [ -d "$CB_DIR" ] && [ ! -L "$CB_DIR" ] && [ -O "$CB_DIR" ] && [ -w "$CB_DIR" ] && chmod 700 "$CB_DIR"; then file="$CB_DIR/$1.json"; fi
+  if [ -s "$file" ]; then conn=$(cat "$file"); else conn=$(cb "$API/v1/cloud-boxes/$1" | jq -c .connection); fi
+  vars=$(jq -r '.env | to_entries[] | select(.key | test("^[A-Z_][A-Z0-9_]*$")) | "export \(.key)=\(.value | @sh)"' <<<"$conn")
+  [ -n "$vars" ] || { echo "No connection for Cloud Box $1: stop" >&2; return 1; }
   eval "$vars"
   if [ -s "$file" ]; then return; fi
-  [ -n "$AWS_ENDPOINT_URL" ] && aws --endpoint-url "$AWS_ENDPOINT_URL" sts get-caller-identity >/dev/null \
-    || { echo "Cannot reach the Cloud Box: stop" >&2; return 1; }
-  (umask 077; printf '%s\n' "$conn" >"$file")
+  aws --endpoint-url "$AWS_ENDPOINT_URL" sts get-caller-identity >/dev/null || { echo "Cannot reach the Cloud Box: stop" >&2; return 1; }
+  [ -z "$file" ] || (umask 077; printf '%s\n' "$conn" >"$file") || rm -f "$file"
 }
 ```
 
@@ -92,7 +94,7 @@ BOX_ID=$(cb_wait -X POST "$API/v1/cloud-boxes" -H "Idempotency-Key: $CREATE_KEY"
 
 ## Use the Cloud Box
 
-`GET /v1/cloud-boxes/{id}` returns `connection.env`: the environment variables that point AWS tools at this Cloud Box. `use_box` (from Setup) clears AWS settings already in the shell, exports these, and confirms the Cloud Box answers. It saves them to a file in `CB_DIR` that only you can read, so later calls load them from there. Run it before any AWS command, in the same shell:
+`GET /v1/cloud-boxes/{id}` returns `connection.env`: the environment variables that point AWS tools at this Cloud Box. `use_box` (from Setup) clears AWS settings already in the shell, exports these, and confirms the Cloud Box answers. It saves them to a file in `CB_DIR` that only you can read, so later calls load them from there. When it fails, stop: until it succeeds, AWS commands in this shell reach nothing. Run it before any AWS command, in the same shell:
 
 ```bash
 use_box "$BOX_ID" && aws --endpoint-url "$AWS_ENDPOINT_URL" s3 ls

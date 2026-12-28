@@ -6,7 +6,7 @@ Read this when a task deploys infrastructure or an application to a Cloud Box, o
 
 Use the same tool and code that deploy to AWS, against a Cloud Box created from the `aws` catalog Snapshot (an empty AWS account).
 
-- Run `use_box "$BOX_ID"` in the same shell before every plan, apply, or deploy. If it fails, stop: the tool would otherwise use the user's real AWS credentials.
+- Run `use_box "$BOX_ID"` in the same shell before every plan, apply, or deploy. If it fails, stop.
 - **Terraform**: the AWS provider reads `AWS_ENDPOINT_URL` from 5.35.0 on. [Older ones](#terraform-aws-provider-before-5350) need a step first. No provider block, aliases included, may set `profile`, `assume_role`, `endpoints`, or keys: each overrides the Cloud Box's settings. When `AWS_ENDPOINT_URL` has no path, also set `s3_use_path_style = true`. Never share a state backend with real deploys.
 - **CloudFormation, SAM, and CDK**: a current CLI reads `AWS_ENDPOINT_URL`; otherwise pass `--endpoint-url "$AWS_ENDPOINT_URL"`.
 - **Container images** go to the Cloud Box's own ECR: `aws --endpoint-url "$AWS_ENDPOINT_URL" ecr get-login-password | docker login --username AWS --password-stdin <registry>`, where `<registry>` is the host of the repository's `repositoryUri`. Run `docker logout <registry>` when you are done. Workloads in the Cloud Box may name the registry by another host: to roll a new image, keep the name a workload already uses and change only its tag.
@@ -22,9 +22,9 @@ These versions call the real cloud, not the Cloud Box: up to 5.26 for every serv
    bash "$SKILL_DIR/scripts/terraform-endpoints.sh"   # or: ... terraform-endpoints.sh west east
    ```
 
-   It writes `cloudbox_override.tf`, which Terraform merges over the project's provider blocks. Copy it into a module's folder if the module has its own `aws` provider block. Run it again for each new Cloud Box, whose address differs.
+   It writes `cloudbox_override.tf`, which Terraform merges over the project's provider blocks. If a module has its own `aws` provider block, copy the file into its folder and keep only the blocks that the module has. Run it again for each new Cloud Box, whose address differs.
 2. Plan, apply, and destroy as usual.
-3. Delete the file when you are done, and never commit it: `rm cloudbox_override.tf`.
+3. Delete the file and its copies when you are done, and never commit them: `rm cloudbox_override.tf`.
 
 Do not upgrade the provider to avoid this, even if the project's version constraint allows it: that changes the project. Tell the user if you think it should be upgraded.
 
@@ -32,7 +32,7 @@ Do not upgrade the provider to avoid this, even if the project's version constra
 
 The backend runs in the Cloud Box, on the infrastructure above, deployed as it would be to AWS. Everything else, such as a test suite, a local frontend, or a hosted preview, runs outside and reaches the backend at its load balancer's [public address](../SKILL.md#work-with-what-is-in-the-cloud-box).
 
-- On EKS, write the kubeconfig to a file of the Cloud Box's own, so `kubectl` never acts on a real cluster: `aws --endpoint-url "$AWS_ENDPOINT_URL" eks update-kubeconfig --name "$CLUSTER" --kubeconfig "$CB_DIR/$BOX_ID.kubeconfig"`. The kubeconfig gets its token from the AWS CLI, so run `kubectl` in a shell where `use_box` has run. `kubectl` reaches the cluster from outside only when its endpoint has public access, as in AWS. Right after the Cloud Box starts, `describe-cluster` can return an `amazonaws.com` endpoint for a short time; wait until it changes before `update-kubeconfig`.
+- On EKS, write the kubeconfig to a file of the Cloud Box's own, so `kubectl` never acts on a real cluster: `aws --endpoint-url "$AWS_ENDPOINT_URL" eks update-kubeconfig --name "$CLUSTER" --kubeconfig "$CB_DIR/$BOX_ID.kubeconfig"` (if `CB_DIR` cannot be written, use a folder from `mktemp -d`). The kubeconfig gets its token from the AWS CLI, so run `kubectl` in a shell where `use_box` has run. `kubectl` reaches the cluster from outside only when its endpoint has public access, as in AWS. Right after the Cloud Box starts, `describe-cluster` can return an `amazonaws.com` endpoint for a short time; wait until it changes before `update-kubeconfig`.
 - A value the backend hands to an outside client, such as a presigned S3 URL, must use an address that client can reach.
 - Workloads in the Cloud Box, such as pods, tasks, and functions, get credentials from their IAM roles and use the default AWS endpoints, as in AWS. Do not give them `connection.env`.
 - The backend's logs are in the Cloud Box's CloudWatch Logs, and its data is reachable through the AWS APIs after `use_box`.
