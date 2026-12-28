@@ -5,7 +5,7 @@ license: Apache-2.0
 compatibility: Requires curl 7.76+, jq, network access to the Continuous API, and a Continuous API key in CONTINUOUS_API_KEY.
 metadata:
   author: continuous-labs-ai
-  version: "0.5.0"
+  version: "0.5.2"
 ---
 
 # Cloud Box
@@ -20,7 +20,8 @@ A Cloud Box is for building and testing. Do not use it for production traffic, o
 
 ```bash
 API="${CONTINUOUS_API_URL:-https://api.continuouslabs.ai}"
-cb() { curl -sS --fail-with-body -H "Authorization: Bearer ${CONTINUOUS_API_KEY:-$CONTINUOUS_API_KEY_AUTH}" -H 'Content-Type: application/json' "$@"; }
+# The key goes to curl through a file descriptor, because arguments show in `ps`.
+cb() { curl -sS --fail-with-body --config <(printf 'header = "Authorization: Bearer %s"\n' "${CONTINUOUS_API_KEY:-$CONTINUOUS_API_KEY_AUTH}") -H 'Content-Type: application/json' "$@"; }
 cb_wait() {  # cb for create, start, stop, and save: sends the same request again while the Cloud Box is still moving
   local out i
   for i in $(seq 30); do
@@ -32,16 +33,20 @@ cb_wait() {  # cb for create, start, stop, and save: sends the same request agai
   done
   printf '%s\n' "$out" >&2; return 1
 }
-CB_DIR="${TMPDIR:-/tmp}/cloudbox-$(id -u)"; mkdir -p -m 700 "$CB_DIR"   # saved Cloud Box settings, one file per Cloud Box
+CB_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/continuous/cloud-boxes"   # saved connections, one file per Cloud Box
+(umask 077; mkdir -p "$CB_DIR")
 use_box() {  # usage: use_box BOX_ID; points AWS tools in this shell at the Cloud Box
-  local env_file="$CB_DIR/$1.env" conn
+  local file="$CB_DIR/$1.json" conn vars
   unset AWS_PROFILE AWS_SESSION_TOKEN AWS_SECURITY_TOKEN AWS_DEFAULT_PROFILE
-  if [ -s "$env_file" ]; then . "$env_file"; return; fi
-  conn=$(cb "$API/v1/cloud-boxes/$1" | jq -c .connection) || return 1
-  eval "$(jq -r '.env | to_entries[] | select(.key | test("^[A-Z_][A-Z0-9_]*$")) | "export \(.key)=\(.value | @sh)"' <<<"$conn")"
+  [ -d "$CB_DIR" ] && [ ! -L "$CB_DIR" ] && [ -O "$CB_DIR" ] && chmod 700 "$CB_DIR" \
+    || { echo "$CB_DIR is missing or not yours: stop" >&2; return 1; }
+  if [ -s "$file" ]; then conn=$(cat "$file"); else conn=$(cb "$API/v1/cloud-boxes/$1" | jq -ec .connection) || return 1; fi
+  vars=$(jq -er '.env | to_entries[] | select(.key | test("^[A-Z_][A-Z0-9_]*$")) | "export \(.key)=\(.value | @sh)"' <<<"$conn") || return 1
+  eval "$vars"
+  if [ -s "$file" ]; then return; fi
   [ -n "$AWS_ENDPOINT_URL" ] && aws --endpoint-url "$AWS_ENDPOINT_URL" sts get-caller-identity >/dev/null \
     || { echo "Cannot reach the Cloud Box: stop" >&2; return 1; }
-  (umask 077; jq -r '.env | to_entries[] | select(.key | test("^[A-Z_][A-Z0-9_]*$")) | "export \(.key)=\(.value | @sh)"' <<<"$conn" >"$env_file")
+  (umask 077; printf '%s\n' "$conn" >"$file")
 }
 ```
 
@@ -94,7 +99,7 @@ use_box "$BOX_ID" && aws --endpoint-url "$AWS_ENDPOINT_URL" s3 ls
 ```
 
 - The values include a secret. Never print `connection` or the environment, even while debugging. To inspect a Cloud Box, select non-secret fields only: `jq '{id, status, error}'`.
-- Older tools ignore `AWS_ENDPOINT_URL` for some services and send those calls to real AWS (seen as `InvalidClientTokenId`). The STS check above does not catch that. So pass the endpoint explicitly unless you know the tool reads the variable (AWS CLI v2.13+, current SDKs, a current Terraform AWS provider): `aws --endpoint-url "$AWS_ENDPOINT_URL" ...`, or `endpoint_url=os.environ["AWS_ENDPOINT_URL"]` in boto3. For Terraform, make sure the provider block sets no `profile`, `assume_role`, or `endpoints`.
+- Older tools ignore `AWS_ENDPOINT_URL` for some services and send those calls to real AWS (seen as `InvalidClientTokenId`). The STS check above does not catch that. So pass the endpoint explicitly unless you know the tool reads the variable (AWS CLI v2.13+, current SDKs, Terraform AWS provider 5.35.0+): `aws --endpoint-url "$AWS_ENDPOINT_URL" ...`, or `endpoint_url=os.environ["AWS_ENDPOINT_URL"]` in boto3. For Terraform, read [references/deploy.md](references/deploy.md) first.
 - `AWS_ENDPOINT_URL` usually ends in a path that names the Cloud Box, and S3 clients need no setting. When it is a hostname with no path, S3 clients must use path-style addressing. The AWS CLI does this already.
 
 ### Work with what is in the Cloud Box
