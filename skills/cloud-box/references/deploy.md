@@ -6,8 +6,12 @@ Read this when a task deploys infrastructure or an application to a Cloud Box, o
 
 Read the project for these before you deploy. Where it needs one, use the other way, or tell the user before you start.
 
-- **Connecting to an instance's public IP or public DNS name from outside**, with SSH, Ansible, or Terraform's `remote-exec` and `file` provisioners: never do it. Those that a Cloud Box shows work only inside it. Outside, they can lead to a stranger's server, which would get your connection and any keys or files you send. `terraform.sh` does not stop provisioners, so read the project for them first. Use a shell script in user data. Or give the instance a role with `AmazonSSMManagedInstanceCore`, and use `aws ssm send-command` with `AWS-RunShellScript`, or `aws ssm start-session`, which needs the Session Manager plugin: both work on Amazon Linux and Ubuntu, not on Debian. On Amazon Linux 2023 only, `ssh` as `ec2-user` works through Session Manager, with `AWS-StartSSHSession` in its `ProxyCommand`. Call a web server at its [public address](../SKILL.md#work-with-what-is-in-the-cloud-box).
-- **Real cloud keys:** never put them in a Cloud Box, in a function's or container's settings or on an instance. A program in it could use them on the real account.
+- **Never connect from outside to an instance's public IP or public DNS name**, as SSH, Ansible, and Terraform's `remote-exec` and `file` provisioners do. Outside the Cloud Box, they can lead to a stranger's server, which would get any keys or files you send. `terraform.sh` does not stop provisioners, so read the project for them first. Instead:
+  - Run commands with a shell script in user data.
+  - Or use `aws ssm send-command` with `AWS-RunShellScript`, or `aws ssm start-session`, on Amazon Linux or Ubuntu. The instance needs a role with `AmazonSSMManagedInstanceCore`.
+  - `ssh` works only through Session Manager (`AWS-StartSSHSession` in a `ProxyCommand`), and for now only on Amazon Linux 2023, as `ec2-user`.
+  - Call a web server at its [public address](../SKILL.md#work-with-what-is-in-the-cloud-box).
+- **Never put real cloud keys in a Cloud Box**, in a function's or container's settings or on an instance. A program in it could use them on the real account.
 - **Plain `http://` to the internet** is refused; `https://` works. So `apt-get` fails with the usual Debian and Ubuntu sources, and `yum` fails on Amazon Linux 2. Use Amazon Linux 2023, or a container image that already has the packages.
 - **User data that is `#cloud-config`** is ignored without an error, except its `bootcmd`. Write it as a shell script that starts with `#!`.
 - **EKS Auto Mode** starts no nodes, so pods stay `Pending`. Use a managed node group or a Fargate profile.
