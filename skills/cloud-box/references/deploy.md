@@ -2,26 +2,22 @@
 
 Read this when a task deploys infrastructure or an application to a Cloud Box, or tests an application against one. It covers what differs from deploying to AWS. It uses Setup, `use_box`, Snapshots, and public addresses from [SKILL.md](../SKILL.md).
 
-## What does not work yet, and what to do instead
+## Before you deploy, compare the project with the limits
 
-Read the project for these before you deploy. Where it needs one, use the other way, or tell the user before you start.
+Read what a Cloud Box does not do, and what to use instead, in the [Limits](https://docs.continuouslabs.ai/concepts/cloud-box#limits) section of the docs. Get it with `curl`, because a web page tool may shorten it:
 
-- **You can't reach an instance's public IP or public DNS name from outside the Cloud Box**, for example with SSH, Ansible, Packer, or Terraform's `remote-exec` and `file` provisioners. `terraform.sh` does not stop provisioners, so read the project for them first. Instead:
-  - Run commands with a shell script in user data.
-  - Or use `aws ssm send-command` with `AWS-RunShellScript`, or `aws ssm start-session`, on Amazon Linux or Ubuntu. The instance needs a role with `AmazonSSMManagedInstanceCore`.
-  - Or use `ssh` [through Session Manager](https://docs.continuouslabs.ai/concepts/cloud-box#ssh-and-packer), with `AWS-StartSSHSession` in a `ProxyCommand`. It works on Amazon Linux 2023 as `ec2-user`, and on Ubuntu 22.04 and 24.04 as `ubuntu`. Amazon Linux 2 refuses the key. If `ubuntu` is refused, the Cloud Box, or the Snapshot it came from, is probably from an older release: create a new one from the `aws` catalog Snapshot.
-  - Call a web server at its [public address](../SKILL.md#work-with-what-is-in-the-cloud-box).
-- **Inside the Cloud Box**, reach an instance by its private address, or from the same VPC by its public DNS name. Its public IP does not lead to it.
-- **Packer can build in the user's real AWS account.** Its Amazon plugin ignores `AWS_ENDPOINT_URL` before version 1.8.0, and in every version for the `amazon-instance` and `amazon-chroot` builders. Run neither an older plugin nor those builders, and no template that names a `profile`, keys or `assume_role`.
+```bash
+curl -sSf https://docs.continuouslabs.ai/concepts/cloud-box.md | awk '/^## /{p = $0 == "## Limits"} p'
+```
+
+Compare each limit with the project. Before you start, tell the user which ones it meets, and what you will do instead. If the command prints nothing, tell the user that you could not read the limits, and go on carefully: check that each part works, not only that the deploy succeeded.
+
+Whatever the limits say:
+
 - **Never put real cloud keys in a Cloud Box**, in a function's or container's settings or on an instance. A program in it could use them on the real account.
-- **Plain `http://` to the internet** is refused; `https://` works. So `apt-get` fails with the usual Debian and Ubuntu sources, and `yum` fails on Amazon Linux 2. Use Amazon Linux 2023, or a container image that already has the packages.
-- **User data that is `#cloud-config`** is ignored without an error, except its `bootcmd`. Write it as a shell script that starts with `#!`.
-- **IPv6** carries no traffic: blocks, addresses and routes are accepted, but connections between instances or to the internet fail. Use IPv4.
-- **EKS Auto Mode** is only a stored setting: it starts no nodes, so pods stay `Pending`, and its own storage and load balancer classes do nothing. Use a managed node group or a Fargate profile. On a node group, use the `aws-ebs-csi-driver` add-on with a storage class for `ebs.csi.aws.com` for volumes, and a `LoadBalancer` Service without a class for a load balancer.
-- **A vendor's image**, such as a firewall from AWS Marketplace: a search by name can find a stand-in, and the deploy succeeds. The instance runs plain Amazon Linux 2023, without the vendor's software or its API, and Run Command does not reach it. A shell script in user data still runs. Install the software on Amazon Linux 2023, or tell the user.
-- **Docker in CodeBuild:** the AWS build images have no `docker` here, also in privileged mode. Build the image where you are, and push it to the Cloud Box's ECR.
-- **Windows servers** can't run: every server in a Cloud Box runs Linux, and launching an instance from a Windows image fails with `Unsupported`. Tell the user. If a Linux server would still be useful to them, propose one and say plainly that it is not Windows. Never swap the system without asking.
-- **Bedrock answers** do not come from a real model: a text reply repeats the last user message, and no tool is called unless the request forces one, which is not a bug in the app. To test a tool call, name the tool in `toolChoice`; its input is only placeholder values. Test that the call works, not what it says, and tell the user if the task depends on the answer.
+- **Packer can build in the user's real AWS account.** Use only the `amazon-ebs` builder, with `version = ">= 1.8.0"` for the Amazon plugin in `required_plugins`, and no template that names a `profile`, keys or `assume_role`.
+- **`terraform.sh` does not stop provisioners**, such as `remote-exec` and `file`. Read the project for them first.
+- **Never swap a system silently**, such as Linux for Windows. If another one would still be useful to the user, propose it, say plainly what it is not, and wait for a yes.
 
 ## Deploy infrastructure
 
@@ -30,7 +26,7 @@ Use the same tool and code that deploy to AWS, against a Cloud Box created from 
 - Run `use_box "$BOX_ID"` in the same shell before every plan, apply, or deploy. If it fails, stop.
 - **Terraform**: always [run it in a copy of the project](#run-terraform-in-a-copy-of-the-project), whatever its provider blocks say.
 - **CloudFormation, SAM, and CDK**: a current CLI reads `AWS_ENDPOINT_URL`; otherwise pass `--endpoint-url "$AWS_ENDPOINT_URL"`.
-- **Build for x86_64**, also when the project sets ARM (Graviton, `ARM64`, `arm64`): a Cloud Box accepts those settings but runs x86_64. Use `docker build --platform linux/amd64`, because a newer Mac builds for ARM by default. An image or binary only for ARM fails, for example with `exec format error` or an error that the image cannot be pulled.
+- **Build for x86_64**, also when the project sets ARM (Graviton, `ARM64`, `arm64`): `docker build --platform linux/amd64`.
 - **Container images** go to the Cloud Box's own ECR: `aws --endpoint-url "$AWS_ENDPOINT_URL" ecr get-login-password | docker login --username AWS --password-stdin <registry>`, where `<registry>` is the host of the repository's `repositoryUri`. Run `docker logout <registry>` when you are done. Workloads in the Cloud Box may name the registry by another host: to roll a new image, keep the name a workload already uses and change only its tag.
 - **Save the result** as a Snapshot, as in [Save a Snapshot](../SKILL.md#save-a-snapshot). Later Cloud Boxes can then start with the infrastructure (and any seed data) in place; find it as in [Pick a Snapshot](../SKILL.md#pick-a-snapshot). Each copy has its own ECR repository URIs and load balancer DNS names, so push images and deploy the backend in each Cloud Box, not before the save.
 
