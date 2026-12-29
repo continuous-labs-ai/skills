@@ -5,7 +5,7 @@ license: Apache-2.0
 compatibility: Requires the AWS CLI, curl 7.76+, jq, network access to the Continuous API, and a person who presses Allow once or an API key in CONTINUOUS_API_KEY.
 metadata:
   author: continuous-labs-ai
-  version: "0.6.11"
+  version: "0.6.12"
 ---
 
 # Cloud Box
@@ -161,7 +161,7 @@ cb -X DELETE "$API/v1/cloud-boxes/$BOX_ID" && echo "deleted $BOX_ID"   # works i
 
 ## Deploy and test an application
 
-To deploy infrastructure and/or an application to a Cloud Box, or to test an application against one, read [references/deploy.md](references/deploy.md) first. It starts with what does not work yet and what to do instead. It also covers what differs from AWS when you deploy infrastructure and a backend, how to keep a Cloud Box you deploy to again and again small, and example scenarios: interactive and automated backend and frontend tests, and hosted frontend previews.
+To deploy infrastructure and/or an application to a Cloud Box, or to test an application against one, read [references/deploy.md](references/deploy.md) first. It starts with the limits to compare the project with. It also covers what differs from AWS when you deploy infrastructure and a backend, how to keep a Cloud Box you deploy to again and again small, and example scenarios: interactive and automated backend and frontend tests, and hosted frontend previews.
 
 ## Offer to keep using it
 
