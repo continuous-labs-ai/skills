@@ -45,6 +45,9 @@ version=$(terraform version -json | jq -r .terraform_version)
 jq -en --arg v "$version" '$v | split(".") | map(tonumber? // 0) | .[0:2] >= [1, 6]' >/dev/null ||
   stop "Terraform $version cannot keep its state in a Cloud Box: use 1.6 or later."
 
+# In a git hook, git sets variables that would point git in the copy at the project's own repository.
+# shellcheck disable=SC2046 # one name per word
+unset $(git rev-parse --local-env-vars 2>/dev/null)
 root=$(git rev-parse --show-toplevel 2>/dev/null) || root=$PWD
 folder=$(git rev-parse --show-prefix 2>/dev/null) || folder=
 root=$(cd "$root" && pwd -P)
@@ -69,6 +72,32 @@ trap 'rm -rf "$copy" "$copy.home" "$copy.lock" "$copy.roles"' EXIT
 export COPYFILE_DISABLE=1   # macOS would add a ._ file for some files
 tar -C "$root" --exclude=.git --exclude=.terraform --exclude='*.tfstate*' -cf - . | tar -C "$copy" -xpf -
 chmod 700 "$copy"   # tar gives it the project's mode, and the copy can hold secrets
+# Some projects read their commit, tag or branch from git. The copy gets a repository of its own with the same history,
+# whose objects stay in the real one, but not that one's config and hooks: a command must not push from here.
+own_git() {
+  local at file branch url
+  at=$(cd "$(git rev-parse --git-path objects)" && pwd -P) && git init -q --template= "$copy" &&
+    echo "$at" >"$copy/.git/objects/info/alternates" || return
+  for file in shallow index; do
+    at=$(git rev-parse --git-path "$file")
+    [ ! -f "$at" ] || cp "$at" "$copy/.git/$file" || return
+  done
+  for file in "$(git rev-parse --git-dir)"/sharedindex.*; do [ ! -f "$file" ] || cp "$file" "$copy/.git/" || return; done
+  # What this script leaves out or adds is no change of the project's.
+  git -C "$copy" ls-files -z -- '*.tfstate*' | git -C "$copy" update-index -z --skip-worktree --stdin || return
+  mkdir -p "$copy/.git/info" && printf '%s\n' zzz_cloudbox_override.tf .terraform .terraform.lock.hcl >"$copy/.git/info/exclude" || return
+  git for-each-ref --format='create %(refname) %(objectname)' | git -C "$copy" update-ref --stdin || return
+  if branch=$(git symbolic-ref -q HEAD); then git -C "$copy" symbolic-ref HEAD "$branch"
+  else git -C "$copy" update-ref --no-deref HEAD "$(git rev-parse HEAD)"; fi || return
+  git -C "$copy" config url.no-push://.pushInsteadOf '' || return   # also for an address that the command names itself
+  url=$(git config --get remote.origin.url) || return 0
+  git -C "$copy" config remote.origin.url "$(sed -E 's#^([A-Za-z0-9+.-]+://)[^/]*@#\1#' <<<"$url")" &&
+    git -C "$copy" config remote.origin.pushurl "no push from this copy"
+}
+if git rev-parse --git-dir >/dev/null 2>&1 && ! own_git; then
+  rm -rf "$copy/.git"
+  echo "The copy has no git history, so a project that reads it can fail." >&2
+fi
 cd "$copy/$folder"
 
 bucket=cloud-box-terraform-state

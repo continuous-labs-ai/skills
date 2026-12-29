@@ -38,7 +38,7 @@ Never run Terraform in the project's own folder: its state, its backend, and the
 bash "$SKILL_DIR/scripts/terraform.sh" plan   # then apply -auto-approve, output, destroy, and so on
 ```
 
-- The copy has the project as it is on disk, with changes that are not committed and files that git ignores, but not its state. A file that Terraform writes there goes with it.
+- The copy has the project as it is on disk, with changes that are not committed and files that git ignores, but not its state. A project that reads its commit, tag or branch from git can do so there, but cannot push. Git can call a clean project changed there, for example when its lock file lacked a checksum. A file that Terraform writes there goes with it.
 - When the script stops, do what its message says, and never run Terraform another way instead. It stops, for example, when the project uses a provider that could change something real, such as `cloudflare`.
 - It does not cover commands that Terraform runs itself, in `local-exec` or an `external` data source, or a file that the project writes to a full path outside its folder. Read them first: they can hold keys or addresses of their own, or overwrite a file of the user. `~` is an empty folder there.
 - Never let Terraform migrate or copy state: do not answer yes to that, and never use `-migrate-state` or `-force-copy`.
@@ -63,7 +63,7 @@ Many projects are older than the versions that AWS and other makers support toda
 | Old syntax, or an argument that the newest provider removed | What replaced it, such as `tags = {` for `tags {`, or `domain = "vpc"` for `vpc = true`. If the project names no provider version, naming the major version it was written for can be the smaller change |
 | An AMI ID that is not found | Work out the system from the name, a comment or the login user (`ec2-user`, `ubuntu`, `admin`). Look up its newest image by owner and name, with the same release and architecture. Say so if the system is a guess. Only for the copy: the ID can still work on AWS, where another image replaces the server |
 | A launch configuration | A launch template with the same settings: AWS refuses launch configurations to new accounts |
-| A download that has moved: a package source, its signing key or a base image | The address that its maker names now |
+| A download that has moved: a package source, its signing key, a base image or a chart | The address that its maker names now. For Istio's charts it is `https://blob.istio.io/istio-release/charts`: the old `https://istio-release.storage.googleapis.com/charts` answers 403 |
 | A provider for Kubernetes or Helm that needs a cluster which is not there yet | Two applies: first `apply -target=` with the cluster's module or resource, then `apply` |
 | A missing value | A harmless test value, as `-var=NAME=VALUE`. Never a real secret. If it must be a vendor's key, say what you could not check |
 | A mistake of the project, such as a file that does not exist, or a task with no way to fetch its image | The smallest correction |
