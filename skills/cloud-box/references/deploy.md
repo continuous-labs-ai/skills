@@ -18,6 +18,7 @@ Read the project for these before you deploy. Where it needs one, use the other 
 - **User data that is `#cloud-config`** is ignored without an error, except its `bootcmd`. Write it as a shell script that starts with `#!`.
 - **IPv6** carries no traffic: blocks, addresses and routes are accepted, but connections between instances or to the internet fail. Use IPv4.
 - **EKS Auto Mode** starts ordinary x86 nodes when pods wait, and ends empty ones. Each node is a VM and is billed like one. It has no GPU or ARM nodes, no node pools of the user's own, and its own storage and load balancer classes do nothing. If a pod stays `Pending`, `kubectl describe pod` says why. In a Cloud Box from an older Snapshot, Auto Mode may start no nodes: use a managed node group or a Fargate profile there.
+  - In place of the user's own node pools, use managed node groups.
   - For volumes, use a managed node group with the `aws-ebs-csi-driver` add-on and a storage class for `ebs.csi.aws.com`.
   - For a load balancer, use a `LoadBalancer` Service without a `loadBalancerClass`.
 - **A vendor's image**, such as a firewall from AWS Marketplace: a search by name can find a stand-in, and the deploy succeeds. The instance runs plain Amazon Linux 2023, without the vendor's software or its API, and Run Command does not reach it. A shell script in user data still runs. Install the software on Amazon Linux 2023, or tell the user.
