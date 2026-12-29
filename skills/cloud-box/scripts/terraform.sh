@@ -2,11 +2,11 @@
 # Runs Terraform for this folder against the Cloud Box, in a temporary copy of the project.
 #   bash terraform.sh plan          after use_box, in the folder you plan in; also apply, output, state list, ...
 #   TF_WORKSPACE=dev bash terraform.sh plan   in that workspace, instead of the one selected in this folder
+#   KEEP_ROLES=1 bash terraform.sh plan       keeps each assume_role, for accounts and roles made in the Cloud Box
 #   ALLOW_PROVIDERS="kubernetes helm" bash terraform.sh plan   lets these also go where the project sends them
 # Terraform never runs in the project itself, whose state, backend and accounts belong to a real deploy. In the copy,
 # the state is in a bucket in the Cloud Box, so that a Snapshot saves it too, and each AWS provider block loses its
-# keys, profile and endpoints, but not its region. It keeps an assume_role only if the Cloud Box has that role.
-#   DECIDE_ROLES_AGAIN=1 bash terraform.sh plan   checks those roles again after the first apply settled them; also for apply
+# keys, profile, roles and endpoints, but not its region. KEEP_ROLES=1 leaves it its assume_role.
 # Written for bash 3.2 and the tools of macOS as well.
 set -euo pipefail
 stop() { echo "Terraform did not run. $1" >&2; exit 1; }
@@ -65,7 +65,7 @@ esac
 # The same place each time, because some projects put the path of their folder in their resources.
 copy="$cache/$(printf %s "$AWS_ENDPOINT_URL $root" | cksum | tr ' ' '-')"
 (umask 077 && mkdir "$copy") 2>/dev/null || stop "Another run is using $copy. If none is, delete that folder and try again."
-trap 'rm -rf "$copy" "$copy.home" "$copy.lock" "$copy.backend" "$copy.roles"' EXIT
+trap 'rm -rf "$copy" "$copy.home" "$copy.lock" "$copy.roles"' EXIT
 export COPYFILE_DISABLE=1   # macOS would add a ._ file for some files
 tar -C "$root" --exclude=.git --exclude=.terraform --exclude='*.tfstate*' -cf - . | tar -C "$copy" -xpf -
 chmod 700 "$copy"   # tar gives it the project's mode, and the copy can hold secrets
@@ -136,8 +136,8 @@ others=$(jq -Rrn --arg remote_state "$remote_state" --arg allowed "${ALLOW_PROVI
 [ -z "$others" ] || stop "This project also uses: $others. Only the AWS provider goes to the Cloud Box, so these could reach something real. Check where they go and ask the user. If that is fine, set ALLOW_PROVIDERS=\"$others\"."
 
 schema=.terraform/cloudbox-schema.json
-settings() {  # settings ALIAS KEEP: an override for each setting that the installed version knows, but not for KEEP
-  jq -er --arg alias "$1" --arg role "$2" --arg url "$AWS_ENDPOINT_URL" --arg sqs "${AWS_ENDPOINT_URL_SQS:-$AWS_ENDPOINT_URL}" '
+settings() {  # settings ALIAS: an override for each setting that the installed version knows
+  jq -er --arg alias "$1" --arg roles "$roles" --arg url "$AWS_ENDPOINT_URL" --arg sqs "${AWS_ENDPOINT_URL_SQS:-$AWS_ENDPOINT_URL}" '
     ["region", "max_retries", "retry_mode", "token_bucket_rate_limiter_capacity", "http_proxy", "https_proxy", "no_proxy",
      "custom_ca_bundle", "user_agent", "tag_policy_compliance", "skip_region_validation", "skip_metadata_api_check",
      "s3_use_path_style"] as $keep
@@ -146,14 +146,15 @@ settings() {  # settings ALIAS KEEP: an override for each setting that the insta
       (if $alias == "" then empty else "  alias = \"\($alias)\"" end),
       (.attributes | keys[] | select(. as $a | $keep | index($a) | not) | "  \(.) = null"),
       "  s3_use_path_style = true",
-      (.block_types | keys[] | select(startswith("assume_role") and . != $role) | "  dynamic \"\(.)\" {", "    for_each = []", "    content {}", "  }"),
+      (.block_types | keys[] | select(startswith("assume_role") and (. != "assume_role" or $roles != "kept")) | "  dynamic \"\(.)\" {", "    for_each = []", "    content {}", "  }"),
       "  endpoints {",
       (.block_types.endpoints.block.attributes | keys[] | "    \(.) = \"\(if . == "sqs" then $sqs else $url end)\""),
       "  }", "}"' "$schema"
 }
-# Prints "=ALIAS" for each AWS provider block of a folder that has an assume_role.
-role_blocks='
-  FILENAME ~ /zzz_cloudbox_override/ || /^[ \t]*(#|\/\/)/ { next }
+roles=removed with_role=''
+[ "${KEEP_ROLES:-}" != 1 ] || roles=kept
+role_blocks='   # prints "=ALIAS" for each AWS provider block that has an assume_role
+  /^[ \t]*(#|\/\/)/ { next }
   !inside && /^[ \t]*provider[ \t]+"?aws"?[ \t]*[{]/ { inside = 1; depth = 0; alias = ""; role = 0 }
   inside {
     if (depth == 1 && /^[ \t]*alias[ \t]*=/) { alias = $0; sub(/^[^"]*"/, "", alias); sub(/".*$/, "", alias) }
@@ -161,39 +162,26 @@ role_blocks='
     depth += gsub(/[{]/, "") - gsub(/[}]/, "")
     if (depth <= 0) { inside = 0; if (role) print "=" alias }
   }'
-has() { grep -Fxq -- "$2" <<<"$1"; }   # has LINES LINE
-cp "$override" "$copy.backend"
-override_providers() {  # sets roles to "FOLDER|ALIAS<tab>ADDRESS" of those with an assume_role; only those in kept keep it
-  local module provider alias dir role block
-  roles=
-  find "$copy" -name "$override" -exec rm -f {} +
-  cp "$copy.backend" "$override"
-  while IFS='|' read -r module provider alias; do
-    case "$provider" in */hashicorp/aws) ;; *) continue ;; esac
-    if [ ! -s "$schema" ]; then
-      version=$(terraform version -json | jq -r '.provider_selections | to_entries[] | select(.key | endswith("/hashicorp/aws")) | .value')
-      jq -en --arg v "$version" '$v | split(".")[0] | tonumber >= 4' >/dev/null 2>&1 ||
-        stop "The project uses version ${version:-unknown} of the AWS provider, which is too old for a Cloud Box: propose an update to 5.35 or later."
-      terraform providers schema -json >"$schema"
-    fi
-    dir=.
-    [ -z "$module" ] || dir=$(jq -er --arg m "$module" '($m | ltrimstr("module.") | rtrimstr(".") | split(".module.") | join(".")) as $key
-      | .Modules[] | select(.Key == $key) | .Dir' .terraform/modules/modules.json)
-    check "$dir"
-    role=
-    if has "$(awk "$role_blocks" "$dir"/*.tf 2>/dev/null)" "=$alias"; then
-      roles="$roles$dir|$alias"$'\t'"${module}provider[\"$provider\"]${alias:+.$alias}"$'\n'
-      ! has "$kept" "$dir|$alias" || role=assume_role
-    fi
-    block=$(settings "$alias" "$role")
-    case $(cat "$dir/$override" 2>/dev/null) in   # two modules can share a folder
-      *"$block"*) ;;
-      *) printf '%s\n' "$block" >>"$dir/$override" ;;
-    esac
-  done <<<"$used"
-}
-kept=
-override_providers
+while IFS='|' read -r module provider alias; do
+  case "$provider" in */hashicorp/aws) ;; *) continue ;; esac
+  if [ ! -s "$schema" ]; then
+    version=$(terraform version -json | jq -r '.provider_selections | to_entries[] | select(.key | endswith("/hashicorp/aws")) | .value')
+    jq -en --arg v "$version" '$v | split(".")[0] | tonumber >= 4' >/dev/null 2>&1 ||
+      stop "The project uses version ${version:-unknown} of the AWS provider, which is too old for a Cloud Box: propose an update to 5.35 or later."
+    terraform providers schema -json >"$schema"
+  fi
+  dir=.
+  [ -z "$module" ] || dir=$(jq -er --arg m "$module" '($m | ltrimstr("module.") | rtrimstr(".") | split(".module.") | join(".")) as $key
+    | .Modules[] | select(.Key == $key) | .Dir' .terraform/modules/modules.json)
+  check "$dir"
+  own=$(for file in "$dir"/*.tf; do [ "$file" = "$dir/$override" ] || awk "$role_blocks" "$file"; done)
+  ! grep -Fxq -- "=$alias" <<<"$own" || with_role="$with_role${module}aws${alias:+.$alias} "
+  block=$(settings "$alias")
+  case $(cat "$dir/$override" 2>/dev/null) in   # two modules can share a folder
+    *"$block"*) ;;
+    *) printf '%s\n' "$block" >>"$dir/$override" ;;
+  esac
+done <<<"$used"
 
 # From here on, ~ is an empty folder, so that the project cannot overwrite a file such as ~/.kube/config.
 (umask 077 && mkdir -p "$copy.home")
@@ -214,51 +202,26 @@ esac
 graph=$(terraform graph -type=plan)
 [ "$(providers "$graph")" = "$used" ] || stop "The settings for the Cloud Box changed which providers the project uses. Tell the user."
 
-# A provider keeps its assume_role if the Cloud Box has the role, such as one in another account that the user made
-# there. Else it works in the main account. Only Terraform can work out the role, so a plan tries it, with every endpoint
-# at the Cloud Box as above. Once resources exist the answer stays, or Terraform would make them again in another account.
-case "$1" in plan | apply | destroy | refresh | import) ;; *) roles= ;; esac
-if [ -n "$roles" ]; then
-  gone="the role cannot be assumed any more, and resources may have been made with it. Make the role again, or set DECIDE_ROLES_AGAIN=1 to have it decided again: Terraform can then make those resources anew in the main account."
-  answer="roles/$project/$folder${workspace:-default}" known='' new='' options=()
-  managed=$(terraform state pull | jq -r '.resources[]? | select(.mode == "managed") | .type')
-  if [ -n "$managed" ] && [ -z "${DECIDE_ROLES_AGAIN:-}" ]; then
-    if log=$(s3 get-object --key "$answer" "$copy.roles" 2>&1); then known=$(cat "$copy.roles")
-    else case "$log" in *NoSuchKey*) known=$(cut -f 1 <<<"$roles" | sed 's/^/main /') ;; *) stop "It could not read what it decided about roles: $log" ;; esac
+# With the other choice, Terraform would look for the resources in another account and make them again there.
+case "$1" in plan | apply | destroy | refresh | import) ;; *) with_role= ;; esac
+if [ -n "$with_role" ]; then
+  note="roles/$project/$folder${workspace:-default}"
+  resources=$(terraform state pull | jq '[.resources[]? | select(.mode == "managed")] | length')
+  if [ "${resources:-0}" != 0 ]; then
+    was=removed   # as without a note, before KEEP_ROLES
+    if log=$(s3 get-object --key "$note" "$copy.roles" 2>&1); then was=$(cat "$copy.roles")
+    else case "$log" in *NoSuchKey*) ;; *) stop "It could not read whether the resources were made with KEEP_ROLES=1: $log" ;; esac
     fi
+    [ "$was" = "$roles" ] || stop "The resources here were made with each assume_role $was, and this run has them $roles. Run it $([ "$was" = kept ] && echo with || echo without) KEEP_ROLES=1. To change that, run destroy that way first."
+  elif [ "$1" != plan ]; then
+    echo "$roles" >"$copy.roles"
+    s3 put-object --key "$note" --body "$copy.roles" >/dev/null || stop "It could not save whether the providers keep their assume_role."
   fi
-  while IFS= read -r role; do
-    has "$known" "main $role" || kept="$kept$role"$'\n'
-    has "$known" "main $role" || has "$known" "kept $role" || new="$new$role"$'\n'
-  done <<<"$(cut -f 1 <<<"${roles%$'\n'}" | sort -u)"
-  override_providers
-  for arg in "${@:2}"; do
-    case "$arg" in -var* | --var* | -target* | --target* | -exclude* | --exclude*) options+=("$arg") ;; esac
-  done
-  while [ -n "$new" ]; do
-    errors=$(terraform plan -json -input=false -lock=false ${options[@]+"${options[@]}"} | jq -c 'select(.diagnostic.severity == "error").diagnostic') || true
-    [ -n "$errors" ] || break
-    refused=$(jq -r 'select(.summary + .detail | (test("cannot be assumed") and test("AccessDenied|NoSuchEntity")) or test("role_arn.* is an invalid ARN")) | .address' <<<"$errors")
-    [ -n "$refused" ] || stop "$(jq -r '"\(.summary)\n\(.detail)\n"' <<<"$errors")"
-    while IFS=$'\t' read -r role address; do   # once for each folder, which two modules can share
-      has "$new" "$role" || stop "$address: $gone"
-      kept=$(grep -Fxv -- "$role" <<<"$kept") || true
-      new=$(grep -Fxv -- "$role" <<<"$new") || true
-    done <<<"$(awk -F '\t' 'NR == FNR { no[$0] = 1; next } $2 in no && !seen[$1]++' <(echo "$refused") <(echo "$roles"))"
-    override_providers
-  done
-  while IFS=$'\t' read -r role address; do
-    if has "$kept" "$role"; then echo "kept $role"; echo "$address keeps its assume_role." >&2
-    else echo "main $role"; echo "$address works in the Cloud Box's main account, without its assume_role." >&2
-    fi
-  done <<<"${roles%$'\n'}" >"$copy.roles"
-  [ -n "$managed" ] && [ -z "${DECIDE_ROLES_AGAIN:-}" ] && echo "This was decided before these resources were made. DECIDE_ROLES_AGAIN=1 decides it again." >&2
-  # Not after a plan: it changes nothing, so the next run must still find the resources where they are.
-  [ "$1" = plan ] || s3 put-object --key "$answer" --body "$copy.roles" >/dev/null || stop "It could not save what it decided about roles."
+  if [ "$roles" = removed ]; then
+    for provider in $with_role; do
+      echo "Provider $provider works in the Cloud Box's main account, without its assume_role. If that account and role exist in this Cloud Box, start again with KEEP_ROLES=1." >&2
+    done
+  fi
 fi
 
-terraform "$@" || {
-  code=$?
-  [ -z "$kept" ] || echo "If Terraform says above that it cannot assume an IAM role, $gone" >&2
-  exit "$code"
-}
+terraform "$@"
