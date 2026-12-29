@@ -32,7 +32,7 @@ case "$*" in
   "validate -json") echo '{"valid":true,"diagnostics":[]}' ;;
   "state pull") [ ! -f "$T/state" ] || echo '{"resources":[{"mode":"managed","type":"aws_vpc"}]}' ;;
   show) echo "GIT $(git describe --tags --dirty) $(git branch --show-current) $(git remote get-url origin)"
-    git commit -q --allow-empty -m x; git push -q origin HEAD:pushed 2>/dev/null || echo NOT PUSHED ;;
+    git commit -q --allow-empty -m x; git push -q origin HEAD:pushed 2>/dev/null || git push -q "$T/remote" HEAD:pushed 2>/dev/null || echo NOT PUSHED ;;
   *) for dir in . m; do with_role $dir | sed "s|^|WITH ROLE $dir/|"; done; echo RAN "$@" ;;
 esac
 TERRAFORM
@@ -73,7 +73,7 @@ run bash "$script" plan; expect "and go on that way" '' 'RAN plan'
 project 'provider "aws" {}' ''
 export GIT_AUTHOR_NAME=a GIT_AUTHOR_EMAIL=a@b.invalid GIT_COMMITTER_NAME=a GIT_COMMITTER_EMAIL=a@b.invalid
 git init -q --bare "$T/remote"
-for file in one two; do echo $file >$file; git add -A; git commit -qm $file; done
+for file in one two old.tfstate; do echo $file >$file; git add -A; git commit -qm $file; done
 git tag v1; git push -q "$T/remote" HEAD:main; git clone -q --depth 1 -b main "file://$T/remote" "$T/shallow"
 in_copy() {  # in_copy NAME FOLDER URL TEXT: what a command in the copy of FOLDER sees, and what it leaves in FOLDER
   cd "$2"; git config remote.origin.url "$3"
@@ -82,6 +82,7 @@ in_copy() {  # in_copy NAME FOLDER URL TEXT: what a command in the copy of FOLDE
   [ "$before" = "$(git rev-parse HEAD; git status --porcelain; git for-each-ref)" ] || { echo "FAILED: $1: the project changed"; exit 1; }
 }
 branch=$(git branch --show-current)
+git update-index --split-index
 in_copy "the copy has the project's tag, branch and remote" "$T/project" https://user:token@git.invalid/a/b "GIT v1 $branch https://git.invalid/a/b"
 git worktree add -q -b side "$T/worktree"
 in_copy "also from a worktree" "$T/worktree" "$T/remote" "GIT v1 side $T/remote"

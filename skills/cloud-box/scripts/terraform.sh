@@ -79,9 +79,14 @@ own_git() {
     at=$(git rev-parse --git-path "$file")
     [ ! -f "$at" ] || cp "$at" "$copy/.git/$file" || return
   done
+  for file in "$(git rev-parse --git-dir)"/sharedindex.*; do [ ! -f "$file" ] || cp "$file" "$copy/.git/" || return; done
+  # What this script leaves out or adds is no change of the project's.
+  git -C "$copy" ls-files -z -- '*.tfstate*' | git -C "$copy" update-index -z --skip-worktree --stdin || return
+  mkdir -p "$copy/.git/info" && printf '%s\n' zzz_cloudbox_override.tf .terraform .terraform.lock.hcl >"$copy/.git/info/exclude" || return
   git for-each-ref --format='create %(refname) %(objectname)' | git -C "$copy" update-ref --stdin || return
   if branch=$(git symbolic-ref -q HEAD); then git -C "$copy" symbolic-ref HEAD "$branch"
   else git -C "$copy" update-ref --no-deref HEAD "$(git rev-parse HEAD)"; fi || return
+  git -C "$copy" config url.no-push://.pushInsteadOf '' || return   # also for an address that the command names itself
   url=$(git config --get remote.origin.url) || return 0
   git -C "$copy" config remote.origin.url "$(sed -E 's#^([A-Za-z0-9+.-]+://)[^/]*@#\1#' <<<"$url")" &&
     git -C "$copy" config remote.origin.pushurl "no push from this copy"
