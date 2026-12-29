@@ -47,18 +47,25 @@ bash "$SKILL_DIR/scripts/terraform.sh" plan   # then apply -auto-approve, output
 - In a Cloud Box started from a Snapshot, some addresses differ, such as those of load balancers and ECR repositories, so the first plan changes the values that hold them. Read that plan before you apply it. If it destroys something that your change does not explain, stop and tell the user.
 - Terraform does not notice the new URL of an SQS queue. If the project passes that URL to something else, recreate the queue: `apply -replace=aws_sqs_queue.NAME`.
 
-### Update an outdated project
+### Simple fixes when a project does not run as written
 
-When something outdated in the project fails here, or AWS refuses it, propose a small update that is also right on AWS and keeps the application doing the same thing. Try it in a copy of the repository first. Then tell the user what changes, whether AWS needs it or only advises it, and what the next real `terraform plan` would do because of it. Say first if it would replace or delete anything there. Edit the project only after they agree, and in CI only report it. If the Cloud Box lacks something that AWS has, tell the user, and do not change what the project deploys to AWS.
+Many projects are older than the versions that AWS and other makers support today. Fix that, and small mistakes, by these rules:
 
-| Outdated | Update |
+- **Whose fault is it?** Fix what AWS refuses too, or what its maker no longer supports or offers. Check that in AWS's answer or on the maker's page, not from memory. If AWS would accept it and only the Cloud Box does not, it is one of the [limits](https://docs.continuouslabs.ai/concepts/cloud-box#limits), which say what to use instead, or a gap in Cloud Box: tell the user, and do not bend the project around a gap.
+- **Make the smallest change** that keeps the application doing the same thing, in a copy of the repository with its `.git`, so that the state stays the same. Change the project itself only if the user wants to keep the fix. Say first what the next real `terraform plan` would replace or delete because of it. In CI, only report it.
+- **Tell the user every change:** from what, to what, and why. Never quietly replace the thing that the user wants to test: ask first.
+
+| What stops it | Fix |
 | --- | --- |
-| AWS provider before version 4 | AWS still accepts it, but a Cloud Box needs 4 or later. `~> 5.35` is a major upgrade, to plan as a change of its own: leave it to the user |
-| An AMI ID that is not found | Never replace it: on AWS, a new image makes Terraform replace the server. Make the ID the default of a variable, unless it is one already, and pass a current image of the same system only here: `-var=ami=ID` |
-| An EKS version that AWS no longer offers | One in standard support: `aws eks describe-cluster-versions --version-status STANDARD_SUPPORT`. A real cluster goes up one minor version at a time |
-| A Lambda runtime for which AWS creates no new functions, such as `nodejs14.x` | A supported version of the same language. For `go1.x`, build for `provided.al2023` |
-| An argument that AWS provider 6 removed, such as `vpc = true` in `aws_eip` | Its replacement, here `domain = "vpc"` |
-| A launch configuration | A launch template with the same settings. AWS refuses launch configurations to accounts created since October 1, 2024; for others, it is advice |
+| A version that is no longer supported, such as of Kubernetes, a Lambda runtime, a build image or a chart | The nearest supported one, with what depends on it: for EKS, the add-ons, the node image type and the charts. `aws eks describe-cluster-versions --version-status STANDARD_SUPPORT` lists the versions. A real cluster goes up one minor version at a time |
+| AWS provider before version 4: the script stops | `~> 5.35`, before anything else. After any change of a provider's version, also delete `.terraform.lock.hcl` in the copy, or `init` stops at the old one. Never run Terraform without the script instead: before 5.35, the provider ignores `AWS_ENDPOINT_URL` and calls the real AWS |
+| Old syntax, or an argument that the newest provider removed | What replaced it, such as `tags = {` for `tags {`, or `domain = "vpc"` for `vpc = true`. If the project names no provider version, naming the major version it was written for can be the smaller change |
+| An AMI ID that is not found | Work out the system from the name, a comment or the login user (`ec2-user`, `ubuntu`, `admin`). Look up its newest image by owner and name, with the same release and architecture. Say so if the system is a guess. Only for the copy: the ID can still work on AWS, where another image replaces the server |
+| A launch configuration | A launch template with the same settings: AWS refuses launch configurations to new accounts |
+| A download that has moved: a package source, its signing key or a base image | The address that its maker names now |
+| A provider for Kubernetes or Helm that needs a cluster which is not there yet | Two applies: first `apply -target=` with the cluster's module or resource, then `apply` |
+| A missing value | A harmless test value, as `-var=NAME=VALUE`. Never a real secret. If it must be a vendor's key, say what you could not check |
+| A mistake of the project, such as a file that does not exist, or a task with no way to fetch its image | The smallest correction |
 
 ## Deploy and test an application
 
