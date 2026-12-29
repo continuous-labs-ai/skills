@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "continuous",
-  "version": "0.6.10",
+  "version": "0.6.12",
   "description": "Give your agent its own cloud to test AWS and Terraform work in. Break it. Bring it all back.",
   "author": { "name": "Continuous Labs" },
   "repository": "https://github.com/continuous-labs-ai/skills",

@@ -2,50 +2,22 @@
 
 Read this when a task deploys infrastructure or an application to a Cloud Box, or tests an application against one. It covers what differs from deploying to AWS. It uses Setup, `use_box`, Snapshots, and public addresses from [SKILL.md](../SKILL.md).
 
-## What does not work yet, and what to do instead
+## Before you deploy, compare the project with the limits
 
-Read the project for these before you deploy. Where it needs one, use the other way, or tell the user before you start.
-
-- **You can't reach an instance's public IP or public DNS name from outside the Cloud Box**, for example with SSH, Ansible, Packer, or Terraform's `remote-exec` and `file` provisioners. `terraform.sh` does not stop provisioners, so read the project for them first. Only when `CLOUD_BOX_PROXY_URL` is not empty after `use_box` does it [send them through the Cloud Box's proxy](#run-terraform-in-a-copy-of-the-project). Instead:
-  - Run commands with a shell script in user data.
-  - Or use `aws ssm send-command` with `AWS-RunShellScript`, or `aws ssm start-session`, on Amazon Linux or Ubuntu. The instance needs a role with `AmazonSSMManagedInstanceCore`.
-  - Or use `ssh` or Packer [through Session Manager](#ssh-and-packer-through-session-manager).
-  - Call a web server at its [public address](../SKILL.md#work-with-what-is-in-the-cloud-box).
-- **Inside the Cloud Box**, reach an instance by its private address, or from the same VPC by its public DNS name. Its public IP does not lead to it.
-- **An open TCP connection proves nothing** between machines in the Cloud Box: it can be accepted although a security group closes the port or nothing listens, and then closes or stays silent. Check a service or a security group with a request that gets an answer, such as `curl`, `redis-cli ping` or `pg_isready`, with a time limit, not with `nc -z`.
-- **Packer can build in the user's real AWS account.** Its Amazon plugin ignores `AWS_ENDPOINT_URL` before version 1.8.0, and in every version for the `amazon-instance` and `amazon-chroot` builders. Run neither an older plugin nor those builders, and no template that names a `profile`, keys or `assume_role`.
-- **Never put real cloud keys in a Cloud Box**, in a function's or container's settings or on an instance. A program in it could use them on the real account.
-- **Plain `http://` to the internet** is refused; `https://` works. So `apt-get` works on Ubuntu 22.04 and 24.04 instances, but fails in containers and on other Debian and Ubuntu images with the usual sources, and `yum` fails on Amazon Linux 2. Use Amazon Linux 2023 or one of those two, or a container image that already has the packages.
-- **User data that is `#cloud-config`** works on Amazon Linux 2023 and Ubuntu 22.04 and 24.04. On Amazon Linux 2, and everywhere in a Cloud Box from an older release, it is ignored without an error, except its `bootcmd`: write a shell script that starts with `#!`.
-- **IPv6** carries no traffic: blocks, addresses and routes are accepted, but connections between instances or to the internet fail. Use IPv4.
-- **EKS Auto Mode** is only a stored setting: it starts no nodes, so pods stay `Pending`, and its own storage and load balancer classes do nothing. Use a managed node group or a Fargate profile. On a node group, use the `aws-ebs-csi-driver` add-on with a storage class for `ebs.csi.aws.com` for volumes, and a `LoadBalancer` Service without a class for a load balancer.
-- **A vendor's image**, such as a firewall from AWS Marketplace: a search by name can find a stand-in, and the deploy succeeds. The instance runs plain Amazon Linux 2023, without the vendor's software or its API, and Run Command does not reach it. A shell script in user data still runs. In a new Cloud Box the instance also passes on traffic that a route sends to it from other EC2 instances, once its source/destination check is off, but it does no NAT or filtering until you set that up. Traffic from ECS tasks and Lambda functions goes past it. Install the software on Amazon Linux 2023, or tell the user.
-- **Docker in CodeBuild:** the AWS build images have no `docker` here, also in privileged mode. Build the image where you are, and push it to the Cloud Box's ECR.
-- **Bedrock answers** do not come from a real model: a text reply repeats the last user message, and no tool is called unless the request forces one, which is not a bug in the app. To test a tool call, name the tool in `toolChoice`; its input is only placeholder values. Test that the call works, not what it says, and tell the user if the task depends on the answer.
-
-## ssh and Packer through Session Manager
-
-This works on Amazon Linux 2023 (`ec2-user`) and Ubuntu 22.04 and 24.04 (`ubuntu`), and needs no inbound rule. As on AWS, it needs:
-
-- AWS's `session-manager-plugin` on the user's machine. If it is missing, ask the user to install it.
-- An instance profile whose role has `AmazonSSMManagedInstanceCore`.
-
-Run `use_box "$BOX_ID"` in the same shell first. For `ssh`, the host is the instance ID:
+Read what a Cloud Box does not do, and what to use instead, in the [Limits](https://docs.continuouslabs.ai/concepts/cloud-box#limits) section of the docs. Get it with `curl`, because a web page tool may shorten it:
 
 ```bash
-ssh -i <key-file> -o StrictHostKeyChecking=accept-new \
-  -o "ProxyCommand=aws ssm start-session --target %h --document-name AWS-StartSSHSession --parameters portNumber=%p" \
-  ec2-user@<instance-id>
+curl -sSf https://docs.continuouslabs.ai/concepts/cloud-box.md | awk '/^## /{p = $0 == "## Limits"} p'
 ```
 
-If `sudo` fails or `ubuntu` is refused, the Cloud Box, or the Snapshot it came from, is probably from an older release. Create a new Cloud Box from the `aws` catalog Snapshot.
+Compare each limit with the project. Before you start, tell the user which ones it meets, and what you will do instead. If the command prints nothing, tell the user that you could not read the limits, and go on carefully: check that each part works, not only that the deploy succeeded.
 
-For Packer, use only the `amazon-ebs` builder, with `version = ">= 1.8.0"` for the Amazon plugin in `required_plugins`, and first check the template as in [What does not work yet](#what-does-not-work-yet-and-what-to-do-instead). Add two lines to the source:
+Whatever the limits say:
 
-```hcl
-ssh_interface        = "session_manager"
-iam_instance_profile = "<profile-name>"
-```
+- **Never put real cloud keys in a Cloud Box**, in a function's or container's settings or on an instance. A program in it could use them on the real account.
+- **Packer can build in the user's real AWS account.** Use only the `amazon-ebs` builder, with `version = ">= 1.8.0"` for the Amazon plugin in `required_plugins`, and no template that names a `profile`, keys or `assume_role`.
+- **`terraform.sh` does not stop provisioners**, such as `remote-exec` and `file`. Read the project for them first.
+- **Never swap a system silently**, such as Linux for Windows. If another one would still be useful to the user, propose it, say plainly what it is not, and wait for a yes.
 
 ## Deploy infrastructure
 
@@ -54,7 +26,7 @@ Use the same tool and code that deploy to AWS, against a Cloud Box created from 
 - Run `use_box "$BOX_ID"` in the same shell before every plan, apply, or deploy. If it fails, stop.
 - **Terraform**: always [run it in a copy of the project](#run-terraform-in-a-copy-of-the-project), whatever its provider blocks say.
 - **CloudFormation, SAM, and CDK**: a current CLI reads `AWS_ENDPOINT_URL`; otherwise pass `--endpoint-url "$AWS_ENDPOINT_URL"`.
-- **Build for x86_64**, also when the project sets ARM (Graviton, `ARM64`, `arm64`): a Cloud Box accepts those settings but runs x86_64. Use `docker build --platform linux/amd64`, because a newer Mac builds for ARM by default. An image or binary only for ARM fails, for example with `exec format error` or an error that the image cannot be pulled.
+- **Build for x86_64**, also when the project sets ARM (Graviton, `ARM64`, `arm64`): `docker build --platform linux/amd64`.
 - **Container images** go to the Cloud Box's own ECR: `aws --endpoint-url "$AWS_ENDPOINT_URL" ecr get-login-password | docker login --username AWS --password-stdin <registry>`, where `<registry>` is the host of the repository's `repositoryUri`. Run `docker logout <registry>` when you are done. Workloads in the Cloud Box may name the registry by another host: to roll a new image, keep the name a workload already uses and change only its tag.
 - **Save the result** as a Snapshot, as in [Save a Snapshot](../SKILL.md#save-a-snapshot). Later Cloud Boxes can then start with the infrastructure (and any seed data) in place; find it as in [Pick a Snapshot](../SKILL.md#pick-a-snapshot). Each copy has its own ECR repository URIs and load balancer DNS names, so push images and deploy the backend in each Cloud Box, not before the save.
 
@@ -72,12 +44,11 @@ bash "$SKILL_DIR/scripts/terraform.sh" plan   # then apply -auto-approve, output
 - When `CLOUD_BOX_PROXY_URL` is not empty after `use_box`, the script sends SSH provisioners through the Cloud Box's proxy: it adds the `proxy_` settings to each `connection` block that names a `public_ip` or `public_dns`, only in the copy, and says which files. A file that sets a proxy itself, or has a `connection` block that the script cannot read, stays as it is, and the script names it.
   - Not covered: a block that gets the address under another name, such as `var.host`, `.tf.json` files, and WinRM. Use Session Manager there, or tell the user.
   - A connection that `use_box` saved before the Cloud Box offered a proxy has none: delete `$CB_DIR/$BOX_ID.json` and run `use_box` again.
-  - Only ports that the security groups open to everyone (`0.0.0.0/0`) are reached. The proxy's answer says why it refuses.
+  - When the proxy refuses a connection, its answer says why.
   - The password of the proxy crosses the network unencrypted, because Terraform speaks only plain HTTP to a proxy. SSH itself is encrypted. Never copy the password into the project. To leave the proxy out, run `unset CLOUD_BOX_PROXY_URL` first.
 - Never let Terraform migrate or copy state: do not answer yes to that, and never use `-migrate-state` or `-force-copy`.
 - The state goes in a bucket in the Cloud Box, so a Snapshot saves it with the resources, and a fresh clone plans only what changed.
 - In a Cloud Box started from a Snapshot, some addresses differ, such as those of load balancers and ECR repositories, so the first plan changes the values that hold them. Read that plan before you apply it. If it destroys something that your change does not explain, stop and tell the user.
-- Charts and images on `public.ecr.aws` are public, and the real registry refuses a login with a token from a Cloud Box. If the project logs in there, propose leaving out `repository_username` and `repository_password` in `helm_release`, and the Helm provider's `registries` block for it.
 - Terraform does not notice the new URL of an SQS queue. If the project passes that URL to something else, recreate the queue: `apply -replace=aws_sqs_queue.NAME`.
 
 ### Update an outdated project
