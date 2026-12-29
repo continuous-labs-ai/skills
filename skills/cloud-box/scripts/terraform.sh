@@ -101,10 +101,10 @@ export TF_PLUGIN_CACHE_DIR="${TF_PLUGIN_CACHE_DIR:-$cache/providers}" TF_PLUGIN_
 lock=.terraform.lock.hcl own_lock="${root%/}/$folder.terraform.lock.hcl" kept_lock=
 if [ -f "$lock" ]; then
   kept_lock="$cache/$({ echo "$own_lock"; cat "$lock"; } | cksum | tr ' ' '-').lock.hcl"
-  [ ! -f "$kept_lock" ] || cp "$kept_lock" "$lock"
+  [ ! -f "$kept_lock" ] || cp -f "$kept_lock" "$lock"
 fi
 init() { log=$("$@" terraform init -input=false -no-color 2>&1); }
-init env || { [ -n "$kept_lock" ] && cp "$own_lock" "$lock" && rm -rf .terraform/providers &&
+init env || { [ -n "$kept_lock" ] && cp -f "$own_lock" "$lock" && rm -rf .terraform/providers &&
   init env -u TF_PLUGIN_CACHE_DIR -u TF_PLUGIN_CACHE_MAY_BREAK_DEPENDENCY_LOCK_FILE; } ||
   stop "terraform init failed:
 $log"
