@@ -95,6 +95,7 @@ terraform {
     region = "us-east-1"
     endpoints = { s3 = "$AWS_ENDPOINT_URL", sts = "$AWS_ENDPOINT_URL", iam = "$AWS_ENDPOINT_URL" }
     use_path_style = true
+    workspace_key_prefix = "workspaces"   # a Cloud Box refuses the colon that Terraform sends in the default, "env:"
   }
 }
 END
