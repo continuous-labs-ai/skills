@@ -57,7 +57,7 @@ Many projects are older than the versions that AWS and other makers support toda
 | What stops it | Fix |
 | --- | --- |
 | A version that is no longer supported, such as of Kubernetes, a Lambda runtime, a build image or a chart | The nearest supported one, with what depends on it: for EKS, the add-ons, the node image type and the charts. `aws eks describe-cluster-versions --version-status STANDARD_SUPPORT` lists the versions. A real cluster goes up one minor version at a time |
-| AWS provider before version 4: the script stops | `~> 5.35`, before anything else. Never run Terraform without the script instead: before 5.35, the provider ignores `AWS_ENDPOINT_URL` and calls the real AWS |
+| AWS provider before version 4: the script stops | `~> 5.35`, before anything else. After any change of a provider's version, also delete `.terraform.lock.hcl` in the copy, or `init` stops at the old one. Never run Terraform without the script instead: before 5.35, the provider ignores `AWS_ENDPOINT_URL` and calls the real AWS |
 | Old syntax, or an argument that the newest provider removed | What replaced it, such as `tags = {` for `tags {`, or `domain = "vpc"` for `vpc = true`. If the project names no provider version, naming the major version it was written for can be the smaller change |
 | An AMI ID that is not found | Work out the system from the name, a comment or the login user (`ec2-user`, `ubuntu`, `admin`). Look up its newest image by owner and name, with the same release and architecture. Say so if the system is a guess. Only for the copy: the ID can still work on AWS, where another image replaces the server |
 | A launch configuration | A launch template with the same settings: AWS refuses launch configurations to new accounts |
