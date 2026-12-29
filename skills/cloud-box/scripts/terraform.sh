@@ -174,8 +174,10 @@ while IFS='|' read -r module provider alias; do
   [ -z "$module" ] || dir=$(jq -er --arg m "$module" '($m | ltrimstr("module.") | rtrimstr(".") | split(".module.") | join(".")) as $key
     | .Modules[] | select(.Key == $key) | .Dir' .terraform/modules/modules.json)
   check "$dir"
-  own=$(for file in "$dir"/*.tf; do [ "$file" = "$dir/$override" ] || awk "$role_blocks" "$file"; done)
-  ! grep -Fxq -- "=$alias" <<<"$own" || with_role="$with_role${module}aws${alias:+.$alias} "
+  own=$(for file in "$dir"/*.tf; do [ ! -f "$file" ] || [ "$file" = "$dir/$override" ] || awk "$role_blocks" "$file"; done)
+  if grep -Fxq -- "=$alias" <<<"$own" || grep -qs '"assume_role"' "$dir"/*.tf.json; then
+    with_role="$with_role${module}aws${alias:+.$alias} "
+  fi
   block=$(settings "$alias")
   case $(cat "$dir/$override" 2>/dev/null) in   # two modules can share a folder
     *"$block"*) ;;

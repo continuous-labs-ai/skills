@@ -58,6 +58,9 @@ run bash "$script" apply; expect "by default every role goes" '' 'Provider aws w
 expect "and each provider is named" '' 'Provider module.m.aws.two works in'
 ! grep -qF 'Provider aws.two' <<<"$out" || { echo "FAILED: names a provider without a role: $out"; exit 1; }
 run KEEP_ROLES=1 bash "$script" apply; expect "nothing was made, so the choice is still free" './ m/two' 'RAN apply'
+mv m/main.tf m/kept; echo '{"provider": {"aws": {"alias": "two", "assume_role": {}}}}' >m/main.tf.json
+run bash "$script" plan; expect "a role in a .tf.json file counts, also without a .tf file beside it" '' 'Provider module.m.aws.two works in'
+rm m/main.tf.json; mv m/kept m/main.tf
 touch "$T/state"
 run bash "$script" plan; expect "with resources, the other choice stops" '' 'Run it with KEEP_ROLES=1'
 run KEEP_ROLES=1 bash "$script" plan; expect "and the same one goes on" './ m/two' 'RAN plan'
