@@ -45,6 +45,9 @@ version=$(terraform version -json | jq -r .terraform_version)
 jq -en --arg v "$version" '$v | split(".") | map(tonumber? // 0) | .[0:2] >= [1, 6]' >/dev/null ||
   stop "Terraform $version cannot keep its state in a Cloud Box: use 1.6 or later."
 
+# In a git hook, git sets variables that would point git in the copy at the project's own repository.
+# shellcheck disable=SC2046 # one name per word
+unset $(git rev-parse --local-env-vars 2>/dev/null)
 root=$(git rev-parse --show-toplevel 2>/dev/null) || root=$PWD
 folder=$(git rev-parse --show-prefix 2>/dev/null) || folder=
 root=$(cd "$root" && pwd -P)

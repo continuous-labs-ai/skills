@@ -77,13 +77,16 @@ for file in one two old.tfstate; do echo $file >$file; git add -A; git commit -q
 git tag v1; git push -q "$T/remote" HEAD:main; git clone -q --depth 1 -b main "file://$T/remote" "$T/shallow"
 in_copy() {  # in_copy NAME FOLDER URL TEXT: what a command in the copy of FOLDER sees, and what it leaves in FOLDER
   cd "$2"; git config remote.origin.url "$3"
-  local before; before=$(git rev-parse HEAD; git status --porcelain; git for-each-ref)
+  local before; before=$(git rev-parse HEAD; git status --porcelain; git ls-files -v; git for-each-ref)
   run bash "$script" show; expect "$1" '' "$4"; expect "and cannot push" '' 'NOT PUSHED'
-  [ "$before" = "$(git rev-parse HEAD; git status --porcelain; git for-each-ref)" ] || { echo "FAILED: $1: the project changed"; exit 1; }
+  [ "$before" = "$(git rev-parse HEAD; git status --porcelain; git ls-files -v; git for-each-ref)" ] || { echo "FAILED: $1: the project changed"; exit 1; }
 }
 branch=$(git branch --show-current)
 git update-index --split-index
 in_copy "the copy has the project's tag, branch and remote" "$T/project" https://user:token@git.invalid/a/b "GIT v1 $branch https://git.invalid/a/b"
+export GIT_INDEX_FILE="$T/project/.git/index"
+in_copy "also from a git hook" "$T/project" "$T/remote" "GIT v1 $branch $T/remote"
+unset GIT_INDEX_FILE
 git worktree add -q -b side "$T/worktree"
 in_copy "also from a worktree" "$T/worktree" "$T/remote" "GIT v1 side $T/remote"
 git checkout -q --detach
