@@ -30,6 +30,8 @@ jobs:
           for skill in skills/*/; do
             uvx --from skills-ref==0.1.1 agentskills validate "$skill"
           done
+      - name: Test which roles terraform.sh keeps
+        run: bash tests/terraform-roles.sh
       - name: Check manifests agree
         run: |
           manifests=(plugin.json gemini-extension.json .claude-plugin/plugin.json .codex-plugin/plugin.json .cursor-plugin/plugin.json)
