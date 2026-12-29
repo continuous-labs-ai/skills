@@ -60,7 +60,7 @@ esac
 # The same place each time, because some projects put the path of their folder in their resources.
 copy="$cache/$(printf %s "$AWS_ENDPOINT_URL $root" | cksum | tr ' ' '-')"
 (umask 077 && mkdir "$copy") 2>/dev/null || stop "Another run is using $copy. If none is, delete that folder and try again."
-trap 'rm -rf "$copy" "$copy.home"' EXIT
+trap 'rm -rf "$copy" "$copy.home" "$copy.lock"' EXIT
 export COPYFILE_DISABLE=1   # macOS would add a ._ file for some files
 tar -C "$root" --exclude=.git --exclude=.terraform --exclude='*.tfstate*' -cf - . | tar -C "$copy" -xpf -
 chmod 700 "$copy"   # tar gives it the project's mode, and the copy can hold secrets
@@ -95,8 +95,20 @@ terraform {
 }
 END
 export TF_PLUGIN_CACHE_DIR="${TF_PLUGIN_CACHE_DIR:-$cache/providers}" TF_PLUGIN_CACHE_MAY_BREAK_DEPENDENCY_LOCK_FILE=true
-log=$(terraform init -input=false -no-color 2>&1) || stop "terraform init failed:
+# A lock file can lack this system's checksum of a cached provider, and init then refuses it. Init without the shared
+# cache downloads the provider, checks it against the lock file and adds the checksum. The completed file is kept for the
+# next run, outside the project, whose own file stays as it is.
+lock=.terraform.lock.hcl own_lock="${root%/}/$folder.terraform.lock.hcl" kept_lock=
+if [ -f "$lock" ]; then
+  kept_lock="$cache/$({ echo "$own_lock"; cat "$lock"; } | cksum | tr ' ' '-').lock.hcl"
+  [ ! -f "$kept_lock" ] || cp "$kept_lock" "$lock"
+fi
+init() { log=$("$@" terraform init -input=false -no-color 2>&1); }
+init env || { [ -n "$kept_lock" ] && cp "$own_lock" "$lock" && rm -rf .terraform/providers &&
+  init env -u TF_PLUGIN_CACHE_DIR -u TF_PLUGIN_CACHE_MAY_BREAK_DEPENDENCY_LOCK_FILE; } ||
+  stop "terraform init failed:
 $log"
+[ -z "$kept_lock" ] || { cp "$lock" "$copy.lock" && mv -f "$copy.lock" "$kept_lock"; }
 
 # What the project uses, as Terraform sees it: "MODULE|PROVIDER|ALIAS" for each provider block in use.
 providers() {
