@@ -1,6 +1,6 @@
 {
   "name": "continuous",
-  "version": "0.6.16",
+  "version": "0.6.17",
   "description": "Give your agent its own cloud to test AWS and Terraform work in. Break it. Bring it all back.",
   "author": { "name": "Continuous Labs" },
   "keywords": ["continuous", "cloud-box", "aws", "terraform", "cloudformation", "iam", "s3", "lambda", "testing", "integration-testing", "sandbox", "ephemeral-environments", "snapshots"]

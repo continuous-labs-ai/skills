@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Which providers keep their assume_role in terraform.sh. Terraform and the AWS CLI are stand-ins here: Terraform prints
+# Which providers keep their assume_role in terraform.sh, and what its copy has of the project's git. Terraform and the AWS CLI are stand-ins here: Terraform prints
 # the providers whose role is still in the merged settings.
 set -euo pipefail
 script=$(cd "$(dirname "$0")/.." && pwd)/skills/cloud-box/scripts/terraform.sh
@@ -31,6 +31,8 @@ case "$*" in
   "providers schema -json") echo '{"provider_schemas":{"'$P'":{"provider":{"block":{"attributes":{"profile":{},"region":{}},"block_types":{"assume_role":{},"assume_role_with_web_identity":{},"endpoints":{"block":{"attributes":{"sts":{}}}}}}}}}}' ;;
   "validate -json") echo '{"valid":true,"diagnostics":[]}' ;;
   "state pull") [ ! -f "$T/state" ] || echo '{"resources":[{"mode":"managed","type":"aws_vpc"}]}' ;;
+  show) echo "GIT $(git describe --tags --dirty) $(git branch --show-current) $(git remote get-url origin)"
+    git commit -q --allow-empty -m x; git push -q origin HEAD:pushed 2>/dev/null || echo NOT PUSHED ;;
   *) for dir in . m; do with_role $dir | sed "s|^|WITH ROLE $dir/|"; done; echo RAN "$@" ;;
 esac
 TERRAFORM
@@ -67,3 +69,23 @@ run KEEP_ROLES=1 bash "$script" plan; expect "and the same one goes on" './ m/tw
 rm "$T/answer"
 run KEEP_ROLES=1 bash "$script" plan; expect "resources from before this choice count as made without roles" '' 'Run it without KEEP_ROLES=1'
 run bash "$script" plan; expect "and go on that way" '' 'RAN plan'
+
+project 'provider "aws" {}' ''
+export GIT_AUTHOR_NAME=a GIT_AUTHOR_EMAIL=a@b.invalid GIT_COMMITTER_NAME=a GIT_COMMITTER_EMAIL=a@b.invalid
+git init -q --bare "$T/remote"
+for file in one two; do echo $file >$file; git add -A; git commit -qm $file; done
+git tag v1; git push -q "$T/remote" HEAD:main; git clone -q --depth 1 -b main "file://$T/remote" "$T/shallow"
+in_copy() {  # in_copy NAME FOLDER URL TEXT: what a command in the copy of FOLDER sees, and what it leaves in FOLDER
+  cd "$2"; git config remote.origin.url "$3"
+  local before; before=$(git rev-parse HEAD; git status --porcelain; git for-each-ref)
+  run bash "$script" show; expect "$1" '' "$4"; expect "and cannot push" '' 'NOT PUSHED'
+  [ "$before" = "$(git rev-parse HEAD; git status --porcelain; git for-each-ref)" ] || { echo "FAILED: $1: the project changed"; exit 1; }
+}
+branch=$(git branch --show-current)
+in_copy "the copy has the project's tag, branch and remote" "$T/project" https://user:token@git.invalid/a/b "GIT v1 $branch https://git.invalid/a/b"
+git worktree add -q -b side "$T/worktree"
+in_copy "also from a worktree" "$T/worktree" "$T/remote" "GIT v1 side $T/remote"
+git checkout -q --detach
+in_copy "and from a commit without a branch" "$T/worktree" "$T/remote" "GIT v1  $T/remote"
+cd "$T/shallow"; git tag v1; git checkout -q -b ci
+in_copy "and from a shallow clone" "$T/shallow" "$T/remote" "GIT v1 ci $T/remote"
