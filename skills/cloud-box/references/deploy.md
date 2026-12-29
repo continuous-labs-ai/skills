@@ -44,7 +44,7 @@ bash "$SKILL_DIR/scripts/terraform.sh" plan   # then apply -auto-approve, output
 - When `CLOUD_BOX_PROXY_URL` is not empty after `use_box`, the script sends SSH provisioners through the Cloud Box's proxy: it adds the `proxy_` settings to each `connection` block that names a `public_ip` or `public_dns`, only in the copy, and says which files. A file that sets a proxy itself, or has a `connection` block that the script cannot read, stays as it is, and the script names it.
   - Not covered: a block that gets the address under another name, such as `var.host`, `.tf.json` files, and WinRM. Use Session Manager there, or tell the user.
   - A connection that `use_box` saved before the Cloud Box offered a proxy has none: delete `$CB_DIR/$BOX_ID.json` and run `use_box` again.
-  - When the proxy refuses a connection, its answer says why.
+  - `StatusCode: 403` from Terraform means that the proxy refused the port. The docs' [Limits](https://docs.continuouslabs.ai/concepts/cloud-box#limits) say which ports it reaches. Do not open a port wider for it without asking: use Session Manager.
   - The password of the proxy crosses the network unencrypted, because Terraform speaks only plain HTTP to a proxy. SSH itself is encrypted. Never copy the password into the project. To leave the proxy out, run `unset CLOUD_BOX_PROXY_URL` first.
 - Never let Terraform migrate or copy state: do not answer yes to that, and never use `-migrate-state` or `-force-copy`.
 - The state goes in a bucket in the Cloud Box, so a Snapshot saves it with the resources, and a fresh clone plans only what changed.
