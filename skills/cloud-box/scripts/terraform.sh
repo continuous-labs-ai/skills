@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Runs Terraform for this folder against the Cloud Box, in a temporary copy of the project.
 #   bash terraform.sh plan          after use_box, in the folder you plan in; also apply, output, state list, ...
+#   TF_WORKSPACE=dev bash terraform.sh plan   in that workspace, instead of the one selected in this folder
 #   ALLOW_PROVIDERS="kubernetes helm" bash terraform.sh plan   lets these also go where the project sends them
 # Terraform never runs in the project itself, whose state, backend and accounts belong to a real deploy. In the copy,
 # the state is in a bucket in the Cloud Box, so that a Snapshot saves it too, and each AWS provider block loses its
@@ -30,7 +31,10 @@ for arg in "$@"; do
   esac
 done
 # A real deploy's settings must not come along, and no command here may find the person's own AWS keys.
-for name in TF_WORKSPACE TF_DATA_DIR ${!TF_CLI_ARGS@}; do
+# Only the workspace's name does: a project can read it, and each workspace has its own state in the Cloud Box.
+workspace=${TF_WORKSPACE:-$(cat "${TF_DATA_DIR:-.terraform}/environment" 2>/dev/null || true)}
+unset TF_WORKSPACE
+for name in TF_DATA_DIR ${!TF_CLI_ARGS@}; do
   [ -z "${!name:-}" ] || echo "Ignored here: $name" >&2
   unset "$name"
 done
@@ -91,6 +95,7 @@ terraform {
     region = "us-east-1"
     endpoints = { s3 = "$AWS_ENDPOINT_URL", sts = "$AWS_ENDPOINT_URL", iam = "$AWS_ENDPOINT_URL" }
     use_path_style = true
+    workspace_key_prefix = "workspaces"   # a Cloud Box refuses the colon that Terraform sends in the default, "env:"
   }
 }
 END
@@ -109,6 +114,11 @@ init env || { [ -n "$kept_lock" ] && cp -f "$own_lock" "$lock" && rm -rf .terraf
   stop "terraform init failed:
 $log"
 [ -z "$kept_lock" ] || { cp "$lock" "$copy.lock" && mv -f "$copy.lock" "$kept_lock"; }
+if [ "${workspace:-default}" != default ]; then
+  log=$(terraform workspace select -no-color -or-create -- "$workspace" 2>&1) || stop "It could not use the workspace \"$workspace\":
+$log"
+  echo "${log%%$'\n'*} For another one, set TF_WORKSPACE." >&2   # says whether it is new, so with an empty state
+fi
 
 # What the project uses, as Terraform sees it: "MODULE|PROVIDER|ALIAS" for each provider block in use.
 providers() {
