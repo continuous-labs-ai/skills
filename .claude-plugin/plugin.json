@@ -7,5 +7,5 @@
   },
   "repository": "https://github.com/continuous-labs-ai/skills",
   "keywords": ["continuous", "cloud-box", "aws", "terraform", "cloudformation", "iam", "s3", "lambda", "testing", "integration-testing", "sandbox", "ephemeral-environments", "snapshots"],
-  "version": "0.6.18"
+  "version": "0.6.19"
 }
