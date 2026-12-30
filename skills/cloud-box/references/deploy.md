@@ -68,6 +68,19 @@ Many projects are older than the versions that AWS and other makers support toda
 | A missing value | A harmless test value, as `-var=NAME=VALUE`. Never a real secret. If it must be a vendor's key, say what you could not check |
 | A mistake of the project, such as a file that does not exist, or a task with no way to fetch its image | The smallest correction |
 
+### When a project answers only to its own host name
+
+A request to a public address must carry that address's own host: one that names the project's host is refused. So where a listener rule, an Ingress, an HTTPRoute, an Istio Gateway or the application itself compares the host, the page answers 404, a default page or a redirect to the project's name. Make the project answer to the public address too:
+
+- **Add the public address's host beside the project's name** in every place that compares it, such as the rule and the application's list of allowed hosts. Keep other rules as they are, so that one does not take another's requests.
+- **Where the host comes from:** in Terraform, a load balancer's `dns_name` is that host, so one apply is enough. A load balancer that Kubernetes makes has it only after the first deploy, in the `ADDRESS` or `EXTERNAL-IP` that `kubectl get ingress,svc -A` shows, or `kubectl get gateway -A` if the project uses the Gateway API. For an EC2 instance, or in CloudFormation and CDK, take it from the [list of public addresses](../SKILL.md#work-with-what-is-in-the-cloud-box) after the first deploy. Set it then, and deploy again.
+- **Set the application's own base URL** to the public address, with sign-in callbacks and allowed origins. Otherwise its links, redirects and sign-in lead to the project's name, which outside the Cloud Box can be the real site.
+- **Leave the certificate, the hosted zone and its records on the project's name:** a public address has its own certificate. So do not change a domain variable that also makes those; change only the places above.
+- **CloudFront** needs no change to answer: its public address stands for the first name without a wildcard in the distribution's `Aliases`, which the origin then sees if the distribution forwards the host. If another name should answer there, make it the only one.
+- **With Argo CD or another tool that deploys from git**, a change to its object in the cluster is undone. Add an object of your own beside it instead, such as a second HTTPRoute, or a second Ingress of a shared controller like nginx, with the public address's host and the same backends. A second Ingress of the AWS Load Balancer Controller gets a load balancer and an address of its own: give it no host, and open that address.
+
+Do this only in the copy, or in variables that you pass for the Cloud Box, never in the project's own settings: on AWS its name is right. Then open the page at the public address from outside. In your report, name each setting that you changed, and say that it is for the Cloud Box only.
+
 ## Deploy and test an application
 
 The backend runs in the Cloud Box, on the infrastructure above, deployed as it would be to AWS. Everything else, such as a test suite, a local frontend, or a hosted preview, runs outside and reaches the backend at its load balancer's [public address](../SKILL.md#work-with-what-is-in-the-cloud-box).
