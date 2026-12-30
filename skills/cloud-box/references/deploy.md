@@ -77,7 +77,7 @@ A public address arrives with its own host, never with the project's name, also 
 - **Set the application's own base URL** to the public address, with sign-in callbacks and allowed origins. Otherwise its links, redirects and sign-in lead to the project's name, which outside the Cloud Box can be the real site.
 - **Leave the certificate, the hosted zone and its records on the project's name:** a public address has its own certificate. So do not change a domain variable that also makes those; change only the places above.
 - **CloudFront** needs no change to answer: its public address stands for the first name in the distribution's `Aliases`, which the origin then sees if the distribution forwards the host. If another name should answer there, make it the only one.
-- **With Argo CD or another tool that deploys from git**, a change to the object in the cluster is undone. Change what the tool adds to the source, such as `spec.source.kustomize.patches` or the Helm values of an Argo CD `Application`.
+- **With Argo CD or another tool that deploys from git**, a change to its object in the cluster is undone. Add an object of your own beside it instead, such as a second Ingress or HTTPRoute with the public address's host and the same backends.
 - **An internal load balancer** stays closed from outside, as on AWS. Reach it with Session Manager.
 
 Do this only in the copy, or in variables that you pass for the Cloud Box, never in the project's own settings: on AWS its name is right. Then open the page at the public address from outside. In your report, name each setting that you changed, and say that it is for the Cloud Box only.
